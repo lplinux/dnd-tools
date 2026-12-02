@@ -1,7 +1,8 @@
 /**
  * components/LinkingTextarea.jsx
  *
- * A textarea that offers the campaign's locations and NPCs when you type `[[`.
+ * A textarea that offers the campaign's locations, NPCs and homebrew when you
+ * type `[[`.
  *
  * A drop-in for the two markdown textareas in the app — the Diary's entry body
  * and the Campaign Journal's — so the behaviour cannot drift between them.
@@ -21,6 +22,8 @@
 import { useRef, useState } from 'react';
 
 import { activeToken, insertLink, suggest } from '@/data/wikiLinkInput';
+
+const LINK_ICON = { npc: '🧟', character: '🧝', spell: '✨', creature: '🐉' };
 
 export default function LinkingTextarea({
   value, onChange, targets, className = '', ...rest
@@ -53,7 +56,7 @@ export default function LinkingTextarea({
 
   function pick(opt) {
     const el = ref.current;
-    const { value: next, caret } = insertLink(value, el?.selectionStart ?? 0, opt.name);
+    const { value: next, caret } = insertLink(value, el?.selectionStart ?? 0, opt.link ?? opt.name);
     onChange(next);
     setOpen(false);
     // Put the caret back where the insertion left it, after React commits.
@@ -119,7 +122,7 @@ export default function LinkingTextarea({
                 ].join(' ')}
               >
                 <span aria-hidden="true">
-                  {o.kind === 'npc' ? '🧟' : o.kind === 'character' ? '🧝' : '📍'}
+                  {LINK_ICON[o.kind] ?? '📍'}
                 </span>
                 <span className="truncate">{o.name}</span>
                 {/* Said plainly rather than discovered: picking one spells the

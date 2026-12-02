@@ -10,20 +10,20 @@ import { fold, parseToken, buildIndex, resolve } from './crossLinks';
 const INDEX = buildIndex({
   locations: [
     { id: 1, name: 'Waterdeep' },
-    { id: 2, name: 'Buldamar' },
+    { id: 2, name: 'Millbrook' },
     { id: 3, name: 'Théa' },
-    { id: 4, name: 'Grathul' },          // a place that shares a name with an NPC
+    { id: 4, name: 'Borgun' },          // a place that shares a name with an NPC
   ],
   npcs: [
-    { id: 10, name: 'Grathul' },
-    { id: 11, name: 'Seraphine Vale' },
+    { id: 10, name: 'Borgun' },
+    { id: 11, name: 'Rowena Hartley' },
   ],
 });
 
 describe('fold', () => {
   it('ignores case and accents in both directions', () => {
     expect(fold('Théa')).toBe(fold('thea'));
-    expect(fold('BULDAMAR')).toBe('buldamar');
+    expect(fold('MILLBROOK')).toBe('millbrook');
   });
 
   it('trims, so [[ Waterdeep ]] still resolves', () => {
@@ -45,8 +45,8 @@ describe('parseToken', () => {
     for (const p of ['location', 'loc', 'place']) {
       expect(parseToken(`${p}:Waterdeep`).kind).toBe('location');
     }
-    expect(parseToken('npc:Grathul').kind).toBe('npc');
-    expect(parseToken('NPC:Grathul').kind).toBe('npc');
+    expect(parseToken('npc:Borgun').kind).toBe('npc');
+    expect(parseToken('NPC:Borgun').kind).toBe('npc');
   });
 
   it('reads display text', () => {
@@ -55,8 +55,8 @@ describe('parseToken', () => {
   });
 
   it('reads a kind and display text together', () => {
-    expect(parseToken('npc:Grathul|him'))
-      .toEqual({ kind: 'npc', name: 'Grathul', label: 'him' });
+    expect(parseToken('npc:Borgun|him'))
+      .toEqual({ kind: 'npc', name: 'Borgun', label: 'him' });
   });
 
   it('treats an UNKNOWN prefix as part of the name', () => {
@@ -94,9 +94,9 @@ describe('resolve', () => {
 
   it('prefers the location when a name is shared', () => {
     // A place is the commoner thing to link; the typed form reaches the other.
-    expect(r('Grathul')).toMatchObject({ kind: 'location', id: 4 });
-    expect(r('npc:Grathul')).toMatchObject({ kind: 'npc', id: 10 });
-    expect(r('location:Grathul')).toMatchObject({ kind: 'location', id: 4 });
+    expect(r('Borgun')).toMatchObject({ kind: 'location', id: 4 });
+    expect(r('npc:Borgun')).toMatchObject({ kind: 'npc', id: 10 });
+    expect(r('location:Borgun')).toMatchObject({ kind: 'location', id: 4 });
   });
 
   it('returns null for a name nobody has', () => {
@@ -105,7 +105,7 @@ describe('resolve', () => {
 
   it('returns null when the kind is wrong', () => {
     expect(r('npc:Waterdeep')).toBeNull();
-    expect(r('location:Seraphine Vale')).toBeNull();
+    expect(r('location:Rowena Hartley')).toBeNull();
   });
 
   it('returns null rather than throwing on nothing', () => {
@@ -154,7 +154,32 @@ describe('buildIndex', () => {
 
   it('gives a player an index with no NPCs, because the server sent none', () => {
     const i = buildIndex({ locations: [{ id: 1, name: 'Waterdeep' }], npcs: [] });
-    expect(resolve(parseToken('npc:Grathul'), i)).toBeNull();
+    expect(resolve(parseToken('npc:Borgun'), i)).toBeNull();
     expect(resolve(parseToken('Waterdeep'), i)).toMatchObject({ id: 1 });
+  });
+});
+
+describe('homebrew links', () => {
+  const homebrew = [
+    { id: 7, kind: 'spell', name: 'Frost Lash' },
+    { id: 8, kind: 'creature', name: 'Ash Wight' },
+    { id: 9, kind: 'spell', name: 'Millbrook' },
+    { id: 10, kind: 'feat', name: 'Unknown Kind' },
+  ];
+  const index = buildIndex({ locations: [{ id: 1, name: 'Millbrook' }], npcs: [], homebrew });
+
+  it('resolves the typed forms', () => {
+    expect(resolve(parseToken('spell:Frost Lash'), index)).toMatchObject({ kind: 'spell', id: 7 });
+    expect(resolve(parseToken('creature:ash wight'), index)).toMatchObject({ kind: 'creature', id: 8 });
+  });
+
+  it('a bare name reaches homebrew only when no place or person has it', () => {
+    expect(resolve(parseToken('Frost Lash'), index)).toMatchObject({ kind: 'spell', id: 7 });
+    expect(resolve(parseToken('Millbrook'), index)).toMatchObject({ kind: 'location', id: 1 });
+    expect(resolve(parseToken('spell:Millbrook'), index)).toMatchObject({ kind: 'spell', id: 9 });
+  });
+
+  it('ignores a kind no link can name', () => {
+    expect(resolve(parseToken('Unknown Kind'), index)).toBeNull();
   });
 });

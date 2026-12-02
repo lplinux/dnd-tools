@@ -140,16 +140,15 @@ export default function JournalPanel({
   const [groupBy, setGroupBy] = useState('category');
   // [[Name]] targets: the index resolves what is written, the raw lists feed
   // the autocomplete in the editor below.
-  const { targets, index } = useCrossLinks(campaignId);
+  const { targets, index, targetFor } = useCrossLinks(campaignId);
   const [popover, setPopover] = useState(null);   // { target, at } | null
 
   /** Turn a clicked link back into the thing it names. */
   const openLink = useCallback(({ kind, id }, e) => {
-    const rows = kind === 'npc' ? targets.npcs : targets.locations;
-    const hit = (rows ?? []).find((r) => String(r.id) === String(id));
+    const hit = targetFor({ kind, id });
     if (!hit) return;
-    setPopover({ target: { ...hit, kind }, at: { x: e.clientX, y: e.clientY } });
-  }, [targets]);
+    setPopover({ target: hit, at: { x: e.clientX, y: e.clientY } });
+  }, [targetFor]);
 
   const fail = useCallback((e) => toast(e?.message || String(e), 'error'), [toast]);
 

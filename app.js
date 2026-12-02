@@ -5082,6 +5082,17 @@ function searchRow(fields, terms) {
   return { field: fields[0][0], text: String(fields[0][1] ?? '').slice(0, 120), at: -1, len: 0 };
 }
 
+/**
+ * The searchable text of a homebrew body: every string field it has, named.
+ * Generic on purpose — a spell and a stat block share no field names, and a
+ * kind added later is searchable without touching this.
+ */
+function homebrewSearchText(data) {
+  return Object.entries(data ?? {})
+    .filter(([, v]) => typeof v === 'string' && v.trim())
+    .map(([k, v]) => [k, v]);
+}
+
 app.get('/api/campaigns/:campaignId/search', requireRole(['dm', 'admin']), async (req, res) => {
   const { campaignId } = req.params;
   const raw = String(req.query.q ?? '').trim();
@@ -5095,7 +5106,7 @@ app.get('/api/campaigns/:campaignId/search', requireRole(['dm', 'admin']), async
     }
 
     const q = (sql) => pool.query(`${sql} LIMIT ${SEARCH_ROW_CAP}`, [campaignId]);
-    const [journal, camDiary, plDiary, locs, npcs, events, chars, notes, items] =
+    const [journal, camDiary, plDiary, locs, npcs, events, chars, notes, items, brew] =
       await Promise.all([
         q(`SELECT j.id, j.title, j.body, j.category, j.dm_only, cp.player_name AS who,
                   vp.player_name AS visible_to_name
@@ -5139,6 +5150,12 @@ app.get('/api/campaigns/:campaignId/search', requireRole(['dm', 'admin']), async
              FROM inventory_items inv
              JOIN item_cards ic ON ic.id = inv.item_card_id
             WHERE inv.campaign_id = $1 AND inv.item_card_id IS NOT NULL`),
+        // The homebrew this campaign uses — not the DM's whole library, for
+        // the same reason as the items above.
+        q(`SELECT e.id, e.kind, e.name, e.data, e.balance_note, ch.is_public
+             FROM campaign_homebrew ch
+             JOIN homebrew_entries e ON e.id = ch.entry_id
+            WHERE ch.campaign_id = $1`),
       ]);
 
     /** Build one group: match every row, keep the hits, cap the list. */
@@ -5195,6 +5212,11 @@ app.get('/api/campaigns/:campaignId/search', requireRole(['dm', 'admin']), async
           ['abilities', searchPlain(r.abilities)], ['type', r.type], ['rarity', r.rarity]],
         (r) => ({ id: r.id, title: r.name, path: '/item-cards',
           note: [r.type, r.rarity].filter(Boolean).join(' · ') })),
+      group('homebrew', 'Homebrew', brew.rows,
+        (r) => [['name', r.name], ...homebrewSearchText(r.data),
+          ['balance_note', r.balance_note]],
+        (r) => ({ id: r.id, title: r.name, path: '/homebrew',
+          note: [r.kind, r.is_public ? null : 'hidden from players'].filter(Boolean).join(' · ') })),
     ].filter((g) => g.hits.length);
 
     res.json({
@@ -5379,6 +5401,34 @@ app.get('/api/campaigns/:campaignId/search/:kind/:id', requireRole(['dm', 'admin
             ['Damage', r.damage && `${r.damage} ${r.damage_type ?? ''}`.trim()],
             ['AC', r.ac_bonus]) };
         break;
+      case 'homebrew': {
+        r = await one(`SELECT e.kind, e.name, e.status, e.data, e.balance_note, ch.is_public,
+                              (SELECT string_agg(cp.player_name, ', ' ORDER BY cp.player_name)
+                                 FROM homebrew_grants g
+                                 JOIN campaign_players cp ON cp.id = g.player_id
+                                WHERE g.campaign_id = ch.campaign_id AND g.entry_id = ch.entry_id
+                              ) AS given_to
+                         FROM campaign_homebrew ch
+                         JOIN homebrew_entries e ON e.id = ch.entry_id
+                        WHERE ch.campaign_id = $1 AND e.id = $2`);
+        if (!r) break;
+        const d = r.data ?? {};
+        // A spell reads as its card's text; a creature as its stat block's
+        // prose sections, each under its own heading.
+        const sections = r.kind === 'spell'
+          ? [d.description, d.higherLevel && `**At higher levels.** ${d.higherLevel}`]
+          : [['Traits', d.spec_traits], ['Actions', d.actions], ['Bonus actions', d.bonus_actions],
+            ['Legendary actions', d.leg_actions], ['Features', d.features], ['Your notes', d.dm_notes]]
+            .filter(([, v]) => v).map(([h, v]) => `**${h}**\n\n${v}`);
+        r = { title: r.name, body: sections.filter(Boolean).join('\n\n') || null, bodyFormat: 'markdown',
+          lead: r.balance_note,
+          meta: meta(['Kind', r.kind],
+            ['Level', r.kind === 'spell' && (d.level ? `${d.level}` : 'cantrip')],
+            ['School', d.school], ['CR', d.cr], ['Status', r.status],
+            ['Players', r.is_public ? 'can see this' : 'cannot see this'],
+            ['Given to', r.given_to]) };
+        break;
+      }
       default:
         return res.status(400).json({ error: 'Unknown result type' });
     }
@@ -5390,6 +5440,7 @@ app.get('/api/campaigns/:campaignId/search/:kind/:id', requireRole(['dm', 'admin
       journal: '/pc-sheet', diary: '/diary', 'player-diary': '/diary',
       location: '/manage-campaigns', npc: '/manage-campaigns', event: '/timeline',
       character: '/pc-sheet', 'dm-note': '/pc-sheet', item: '/item-cards',
+      homebrew: '/homebrew',
     };
     res.json({ kind, id: Number(id), path: MODULE[kind] ?? '/', ...r });
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -5397,7 +5448,7 @@ app.get('/api/campaigns/:campaignId/search/:kind/:id', requireRole(['dm', 'admin
 
 // ── Cross-link targets ──────────────────────────────────────────────────────
 //
-// The index behind `[[Name]]` links in prose: every location and NPC in this
+// The index behind `[[Name]]` links in prose: every location, NPC and homebrew entry in this
 // campaign that THIS viewer is allowed to resolve.
 //
 // Role-filtered in SQL, reusing the rule the locations route already applies —
@@ -5421,7 +5472,8 @@ app.get('/api/campaigns/:campaignId/link-targets', requireAuth, async (req, res)
       return res.status(403).json({ error: 'Access denied' });
     const isDM = await isCampaignDm(campaignId, req.session.userId, req.session.role);
 
-    const [locs, npcs, chars] = await Promise.all([
+    const hb = await homebrewReadable(campaignId, req.session.userId, req.session.role);
+    const [locs, npcs, chars, brew] = await Promise.all([
       pool.query(
         `SELECT id, name, description, size_type, parent_id
            FROM campaign_locations
@@ -5450,9 +5502,21 @@ app.get('/api/campaigns/:campaignId/link-targets', requireAuth, async (req, res)
           ORDER BY name ASC`,
         [campaignId],
       ),
+      // Homebrew this viewer may read — `[[spell:Name]]` opens its card. The
+      // body comes along because the card IS the popover and it is small;
+      // the balance note does not, for anybody, for the same reason an
+      // NPC's secret notes do not.
+      pool.query(
+        `SELECT e.id, e.kind, e.name, e.data, ch.is_public, ${hb.granted} AS granted
+           FROM campaign_homebrew ch
+           JOIN homebrew_entries e ON e.id = ch.entry_id
+          WHERE ch.campaign_id = $1 ${hb.where}
+          ORDER BY e.name ASC`,
+        [campaignId, ...hb.params],
+      ),
     ]);
 
-    res.json({ locations: locs.rows, npcs: npcs.rows, characters: chars.rows });
+    res.json({ locations: locs.rows, npcs: npcs.rows, characters: chars.rows, homebrew: brew.rows.map((row) => homebrewForReader(row, hb.isDM)) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -8104,7 +8168,11 @@ app.get('/api/homebrew', requireRole(['dm', 'admin']), async (req, res) => {
       `SELECT e.id, e.kind, e.name, e.status, e.data, e.balance_note, e.based_on,
               e.created_at, e.updated_at,
               COALESCE(json_agg(json_build_object(
-                'campaign_id', c.id, 'campaign_name', c.name, 'is_public', ch.is_public)
+                'campaign_id', c.id, 'campaign_name', c.name, 'is_public', ch.is_public,
+                'granted_to', COALESCE((SELECT array_agg(g.player_id ORDER BY g.player_id)
+                                          FROM homebrew_grants g
+                                         WHERE g.campaign_id = ch.campaign_id
+                                           AND g.entry_id = ch.entry_id), '{}'))
                 ORDER BY c.name) FILTER (WHERE c.id IS NOT NULL), '[]') AS campaigns
          FROM homebrew_entries e
          LEFT JOIN campaign_homebrew ch ON ch.entry_id = e.id
@@ -8166,26 +8234,68 @@ app.delete('/api/homebrew/:id', requireRole(['dm', 'admin']), async (req, res) =
 });
 
 /**
+ * Which of a campaign's homebrew THIS viewer may read, as SQL over
+ * `campaign_homebrew ch`, and its parameters after the campaign id.
+ *
+ * The DM: everything the campaign uses. A player: what is revealed to the
+ * table, plus what was given to one of their own seats — a gift to one
+ * character is that character's to read, and nobody else's until revealed.
+ * Shared by every route that hands homebrew to a reader, so the cross-link
+ * index, the sheet's spell picker and the gift list cannot disagree.
+ */
+async function homebrewReadable(campaignId, userId, role) {
+  const isDM = await isCampaignDm(campaignId, userId, role);
+  // Who it was given to: every seat for the DM, only the reader's own seats
+  // for a player — what was given to somebody else is not theirs to know.
+  const grantedTo = (seatFilter) => `COALESCE((SELECT array_agg(g.player_id ORDER BY g.player_id)
+                                       FROM homebrew_grants g
+                                      WHERE g.campaign_id = ch.campaign_id
+                                        AND g.entry_id = ch.entry_id ${seatFilter}), '{}')`;
+  if (isDM) return { isDM, where: '', granted: 'false', grantedTo: grantedTo(''), params: [] };
+  const seats = await mySeats(campaignId, userId);
+  const mine = `EXISTS (SELECT 1 FROM homebrew_grants g
+                         WHERE g.campaign_id = ch.campaign_id AND g.entry_id = ch.entry_id
+                           AND g.player_id = ANY($2::int[]))`;
+  return {
+    isDM, where: `AND (ch.is_public = true OR ${mine})`, granted: mine,
+    grantedTo: grantedTo('AND g.player_id = ANY($2::int[])'), params: [seats],
+  };
+}
+
+/**
+ * A row as a player may receive it. A creature is a stat block, and a stat
+ * block has a `dm_notes` field — the DM's notes on running it, which a
+ * revealed creature must not carry to the table.
+ */
+function homebrewForReader(row, isDM) {
+  if (isDM || row.kind !== 'creature' || !row.data) return row;
+  const { dm_notes: _drop, ...data } = row.data;
+  return { ...row, data };
+}
+
+/**
  * The homebrew a campaign uses. The DM gets everything it uses, with what is
- * revealed; a player gets the revealed entries only — filtered here, in SQL —
- * and never the balance note, which is the DM's working notes on the entry.
+ * revealed and who it was given to; a player gets what homebrewReadable
+ * allows — filtered here, in SQL — and never the balance note, which is the
+ * DM's working notes on the entry.
  */
 app.get('/api/campaigns/:campaignId/homebrew', requireAuth, async (req, res) => {
   const { campaignId } = req.params;
   try {
     if (!await canAccessCampaign(campaignId, req.session.userId, req.session.role))
       return res.status(403).json({ error: 'Access denied' });
-    const isDM = await isCampaignDm(campaignId, req.session.userId, req.session.role);
+    const hb = await homebrewReadable(campaignId, req.session.userId, req.session.role);
     const r = await pool.query(
-      `SELECT e.id, e.kind, e.name, e.status, e.data, e.based_on, e.updated_at, ch.is_public
-              ${isDM ? ', e.balance_note' : ''}
+      `SELECT e.id, e.kind, e.name, e.status, e.data, e.based_on, e.updated_at, ch.is_public,
+              ${hb.granted} AS granted, ${hb.grantedTo} AS granted_to
+              ${hb.isDM ? ', e.balance_note' : ''}
          FROM campaign_homebrew ch
          JOIN homebrew_entries e ON e.id = ch.entry_id
-        WHERE ch.campaign_id = $1 ${isDM ? '' : 'AND ch.is_public = true'}
+        WHERE ch.campaign_id = $1 ${hb.where}
         ORDER BY e.kind, e.name`,
-      [campaignId],
+      [campaignId, ...hb.params],
     );
-    res.json(r.rows);
+    res.json(r.rows.map((row) => homebrewForReader(row, hb.isDM)));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -8217,6 +8327,57 @@ app.put('/api/campaigns/:campaignId/homebrew/:entryId', requireRole(['dm', 'admi
     res.json({ used: true, is_public: r.rows[0].is_public });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+
+/**
+ * Give an entry to one character, or take it back: `{ granted }`.
+ *
+ * Giving implies using: an entry the campaign did not use yet is added to it,
+ * HIDDEN — a gift to one character is not a reveal to the table. Stopping
+ * using an entry takes every gift of it back, by the foreign key onto
+ * campaign_homebrew rather than by anything this route remembers to do.
+ *
+ * The seat must be a real player's in this campaign; the DM's own seat is
+ * not somebody to give things to.
+ */
+app.put('/api/campaigns/:campaignId/homebrew/:entryId/grants/:playerId',
+  requireRole(['dm', 'admin']), async (req, res) => {
+    const { campaignId, entryId, playerId } = req.params;
+    const granted = req.body?.granted !== false;
+    try {
+      if (!await dmOwnsCampaign(campaignId, req.session.userId, req.session.role))
+        return res.status(403).json({ error: 'Access denied' });
+      const own = await pool.query('SELECT 1 FROM homebrew_entries WHERE id=$1 AND user_id=$2',
+        [entryId, req.session.userId]);
+      if (!own.rows.length) return res.status(404).json({ error: 'Not found' });
+      const seat = await pool.query(
+        `SELECT 1 FROM campaign_players
+          WHERE id=$1 AND campaign_id=$2 AND (is_dm_player IS NULL OR is_dm_player = false)`,
+        [playerId, campaignId]);
+      if (!seat.rows.length) return res.status(404).json({ error: 'No such player in this campaign' });
+
+      if (granted) {
+        await pool.query(
+          `INSERT INTO campaign_homebrew (campaign_id, entry_id, is_public) VALUES ($1,$2,false)
+           ON CONFLICT (campaign_id, entry_id) DO NOTHING`, [campaignId, entryId]);
+        await pool.query(
+          `INSERT INTO homebrew_grants (campaign_id, entry_id, player_id) VALUES ($1,$2,$3)
+           ON CONFLICT DO NOTHING`, [campaignId, entryId, playerId]);
+      } else {
+        await pool.query(
+          'DELETE FROM homebrew_grants WHERE campaign_id=$1 AND entry_id=$2 AND player_id=$3',
+          [campaignId, entryId, playerId]);
+      }
+      const r = await pool.query(
+        `SELECT ch.is_public,
+                COALESCE((SELECT array_agg(g.player_id ORDER BY g.player_id) FROM homebrew_grants g
+                           WHERE g.campaign_id = ch.campaign_id AND g.entry_id = ch.entry_id),
+                         '{}') AS granted_to
+           FROM campaign_homebrew ch WHERE ch.campaign_id=$1 AND ch.entry_id=$2`,
+        [campaignId, entryId]);
+      res.json({ used: !!r.rows.length, is_public: r.rows[0]?.is_public ?? false,
+        granted_to: r.rows[0]?.granted_to ?? [] });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
 
 // ─── Campaign backlog ("pendings") ───────────────────────────────────────────
 //
@@ -11867,6 +12028,23 @@ async function initializeDatabase() {
         PRIMARY KEY (campaign_id, entry_id)
       );
     `);
+    /*
+     * Homebrew given to one character — a spell into their list, a gift.
+     * Keyed onto campaign_homebrew, not onto the entry alone: a gift only
+     * exists inside a campaign that uses the entry, and when the campaign
+     * stops using it the cascade takes every gift back with it.
+     */
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS homebrew_grants (
+        campaign_id INTEGER NOT NULL,
+        entry_id    INTEGER NOT NULL,
+        player_id   INTEGER NOT NULL REFERENCES campaign_players(id) ON DELETE CASCADE,
+        granted_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (campaign_id, entry_id, player_id),
+        FOREIGN KEY (campaign_id, entry_id)
+          REFERENCES campaign_homebrew(campaign_id, entry_id) ON DELETE CASCADE
+      );
+    `);
 
     /**
      * Campaign surveys — asking the table how the campaign is going.
@@ -12699,6 +12877,7 @@ async function initializeDatabase() {
       // when listing which campaigns use one (the PK already serves campaign).
       ['idx_homebrew_user_kind',           'homebrew_entries(user_id, kind)'],
       ['idx_campaign_homebrew_entry',      'campaign_homebrew(entry_id)'],
+      ['idx_homebrew_grants_player',       'homebrew_grants(player_id)'],
       ['idx_pde_campaign_player',          'player_diary_entries(campaign_id, player_id)'],
 
       // PC sheets — read on every sheet load.

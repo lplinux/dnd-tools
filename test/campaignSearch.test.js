@@ -170,7 +170,7 @@ describe('the detail route', () => {
     // A kind in the list with no case here is a result that cannot be opened.
     const listed = [...body.matchAll(/group\('([a-z-]+)'/g)].map((m) => m[1]);
     const handled = [...dbody.matchAll(/case '([a-z-]+)':/g)].map((m) => m[1]);
-    expect(listed.length).toBe(9);
+    expect(listed.length).toBe(10);
     expect([...listed].sort()).toEqual([...handled].sort());
   });
 

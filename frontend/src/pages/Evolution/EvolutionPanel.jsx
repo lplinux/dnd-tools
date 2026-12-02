@@ -75,7 +75,7 @@ function Group({ def, tree, open, onToggle, links, onLinkClick, actions, isOpen,
 export default function EvolutionPanel({ campaignId, players }) {
   const { toast } = useToast();
   const confirm = useConfirm();
-  const { targets, index } = useCrossLinks(campaignId);
+  const { targets, index, targetFor } = useCrossLinks(campaignId);
 
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -120,11 +120,10 @@ export default function EvolutionPanel({ campaignId, players }) {
   const current = who === undefined ? (roster[0]?.id ?? null) : who;
 
   const openLink = useCallback(({ kind, id }, e) => {
-    const rows = kind === 'npc' ? targets.npcs : targets.locations;
-    const hit = (rows ?? []).find((r) => String(r.id) === String(id));
+    const hit = targetFor({ kind, id });
     if (!hit) return;
-    setPopover({ target: { ...hit, kind }, at: { x: e.clientX, y: e.clientY } });
-  }, [targets]);
+    setPopover({ target: hit, at: { x: e.clientX, y: e.clientY } });
+  }, [targetFor]);
 
   const isOpen = useCallback((id) => openCards.has(id), [openCards]);
   const toggleCard = useCallback((id) => setOpenCards((s) => {

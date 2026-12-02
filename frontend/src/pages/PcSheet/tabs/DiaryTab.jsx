@@ -25,15 +25,14 @@ export default function DiaryTab({ campaignId, playerId, isDM, campaignName }) {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [modal, setModal] = useState(null);   // { entry } | null
-  const { targets, index } = useCrossLinks(campaignId);
+  const { targets, index, targetFor } = useCrossLinks(campaignId);
   const [popover, setPopover] = useState(null);
 
   const openLink = useCallback(({ kind, id }, e) => {
-    const rows = kind === 'npc' ? targets.npcs : targets.locations;
-    const hit = (rows ?? []).find((r) => String(r.id) === String(id));
+    const hit = targetFor({ kind, id });
     if (!hit) return;
-    setPopover({ target: { ...hit, kind }, at: { x: e.clientX, y: e.clientY } });
-  }, [targets]);
+    setPopover({ target: hit, at: { x: e.clientX, y: e.clientY } });
+  }, [targetFor]);
 
   const fail = useCallback((e) => toast(e?.message || String(e), 'error'), [toast]);
 

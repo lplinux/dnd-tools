@@ -29,6 +29,8 @@ const edit = handlerCode('put', '/api/homebrew/:id');
 const del = handlerCode('delete', '/api/homebrew/:id');
 const forCampaign = handlerCode('get', '/api/campaigns/:campaignId/homebrew');
 const setUse = handlerCode('put', '/api/campaigns/:campaignId/homebrew/:entryId');
+const readable = source.slice(source.indexOf('async function homebrewReadable('),
+  source.indexOf('function homebrewForReader('));
 
 describe('the library is the DM’s own', () => {
   it('is DM-only on every library route', () => {
@@ -63,14 +65,21 @@ describe('the library is the DM’s own', () => {
 });
 
 describe('what a player receives', () => {
-  it('only revealed entries, filtered in SQL', () => {
-    expect(forCampaign).toMatch(/\$\{isDM \? '' : 'AND ch\.is_public = true'\}/);
+  it('only revealed entries or their own gifts, filtered in SQL', () => {
+    expect(readable).toMatch(/where: `AND \(ch\.is_public = true OR \$\{mine\}\)`/);
+    expect(readable).toMatch(/g\.player_id = ANY\(\$2::int\[\]\)/);
+    expect(forCampaign).toMatch(/WHERE ch\.campaign_id = \$1 \$\{hb\.where\}/);
     expect(forCampaign).toMatch(/canAccessCampaign/);
   });
 
   it('never the balance notes', () => {
-    expect(forCampaign).toMatch(/\$\{isDM \? ', e\.balance_note' : ''\}/);
+    expect(forCampaign).toMatch(/\$\{hb\.isDM \? ', e\.balance_note' : ''\}/);
     expect(forCampaign).not.toMatch(/SELECT e\.\*/);
+  });
+
+  it('never a creature’s DM notes', () => {
+    expect(source).toMatch(/const \{ dm_notes: _drop, \.\.\.data \} = row\.data;/);
+    expect(forCampaign).toMatch(/homebrewForReader\(row, hb\.isDM\)/);
   });
 
   it('starts hidden: using an entry does not reveal it', () => {

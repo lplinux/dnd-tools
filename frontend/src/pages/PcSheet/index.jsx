@@ -422,6 +422,8 @@ export default function PcSheet() {
                   myCards={myCards}
                   charData={charData}
                   actions={actions}
+                  campaignId={currentCampaignId}
+                  playerId={currentPlayerId}
                 />
               )}
               {activeTab === 'public' && (

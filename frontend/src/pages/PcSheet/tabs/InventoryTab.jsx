@@ -28,6 +28,7 @@ import { chainOf, groupByChain } from '@/pages/ItemCards/chain';
 import ItemCardPreview from '@/pages/ItemCards/ItemCardPreview';
 import { useItemDrag } from '@/hooks/useItemDrag';
 import CoinPurse, { coinWeight } from './CoinPurse';
+import HomebrewGifts from './HomebrewGifts';
 
 const INPUT_CLS = [
   'w-full bg-surface2 border border-border2 text-text',
@@ -353,7 +354,7 @@ function Panel({ id, label, items, onAdd, dropActive, extra, children }) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default function InventoryTab({
-  inventory, players, isDM, loading, myCards, charData, actions,
+  inventory, players, isDM, loading, myCards, charData, actions, campaignId, playerId,
 }) {
   const [form, setForm]     = useState(null);
   const [assign, setAssign] = useState(false);
@@ -620,6 +621,8 @@ export default function InventoryTab({
           </ul>
         )}
       </section>
+
+      <HomebrewGifts campaignId={campaignId} playerId={playerId} isDM={isDM} />
 
       {/* ── The four panels ── */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">

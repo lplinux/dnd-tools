@@ -27,7 +27,11 @@ import { highlightElement, splitOnMatches } from '@/data/highlight';
 const ICONS = {
   journal: '📖', diary: '📔', 'player-diary': '📔', location: '📍',
   npc: '🧟', event: '📜', character: '🧝', 'dm-note': '📝', item: '🎴',
+  homebrew: '🧪',
 };
+
+/** A cross-link's kind → the search result kind that shows it. */
+const LINK_TO_RESULT = { npc: 'npc', location: 'location', spell: 'homebrew', creature: 'homebrew' };
 
 /** Plain text with the search terms marked, as React nodes. */
 export function Marked({ text, terms }) {
@@ -104,11 +108,12 @@ export default function SearchResultDetail({
   }, [campaignId, target]);
 
   /**
-   * A `[[Name]]` inside the text. Locations and NPCs are both searchable
-   * kinds, so following one is the same operation as clicking a result.
+   * A `[[Name]]` inside the text. Locations, NPCs and homebrew are all
+   * searchable kinds, so following one is the same operation as clicking a
+   * result. Homebrew links name the entry's kind; search has one group for it.
    */
   function followLink({ kind, id }) {
-    onOpen({ kind: kind === 'npc' ? 'npc' : 'location', id });
+    onOpen({ kind: LINK_TO_RESULT[kind] ?? 'location', id });
   }
 
   return (

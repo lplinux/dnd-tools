@@ -15,7 +15,7 @@
  * is a stat block, edited in the very sheet an NPC's is.
  */
 
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import AppHeader from '@/components/layout/AppHeader';
 import { Button, Modal, FormField, Spinner } from '@/components/ui';
@@ -233,7 +233,12 @@ function DetailsEditor({ form, setForm, busy, onSave, onClose }) {
 // ─────────────────────────────────────────────────────────────────────────────
 // Which campaigns use the selected entry
 // ─────────────────────────────────────────────────────────────────────────────
-function CampaignUse({ entry, campaigns, onChange }) {
+/**
+ * Use, reveal, and give. A gift goes to one character: they can read it,
+ * the rest of the table cannot until it is revealed. Giving something the
+ * campaign does not use yet makes it use it — hidden — server-side.
+ */
+function CampaignUse({ entry, campaigns, rosters, onChange, onGrant }) {
   const use = new Map(entry.campaigns.map((c) => [c.campaign_id, c]));
   if (!campaigns.length) {
     return <p className="text-text-dim text-xs italic">You have no campaigns yet.</p>;
@@ -250,8 +255,11 @@ function CampaignUse({ entry, campaigns, onChange }) {
       <tbody>
         {campaigns.map((c) => {
           const u = use.get(c.id);
+          const given = new Set(u?.granted_to ?? []);
+          const roster = rosters[c.id] ?? [];
           return (
-            <tr key={c.id} className="border-t border-border">
+            <Fragment key={c.id}>
+            <tr className="border-t border-border">
               <td className="py-1.5 pr-2 text-text">{c.name}</td>
               <td className="py-1.5 text-center">
                 <input type="checkbox" checked={!!u} className="accent-[var(--gold)]"
@@ -265,6 +273,31 @@ function CampaignUse({ entry, campaigns, onChange }) {
                   onChange={(e) => onChange(c, { used: true, is_public: e.target.checked })} />
               </td>
             </tr>
+            {roster.length > 0 && (
+              <tr>
+                <td colSpan={3} className="pb-2">
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="text-[0.65rem] font-display uppercase tracking-wider text-text-muted mr-1">
+                      Given to
+                    </span>
+                    {roster.map((p) => {
+                      const on = given.has(p.id);
+                      return (
+                        <button key={p.id} type="button" aria-pressed={on}
+                          onClick={() => onGrant(c, p.id, !on)}
+                          title={on ? `Take it back from ${p.player_name}` : `Give it to ${p.player_name}`}
+                          className={`text-[0.7rem] px-1.5 py-0.5 rounded-sm border ${on
+                            ? 'bg-[var(--gold-dim)] border-[var(--gold-dim)] text-bg'
+                            : 'bg-surface2 border-border text-text-dim hover:text-gold'}`}>
+                          {on ? '✓ ' : ''}{p.player_name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </td>
+              </tr>
+            )}
+            </Fragment>
           );
         })}
       </tbody>
@@ -281,6 +314,8 @@ export default function Homebrew() {
   const [kind, setKind] = useState('spell');
   const [entries, setEntries] = useState([]);
   const [campaigns, setCampaigns] = useState([]);
+  // campaign id → its players, for the "Given to" buttons.
+  const [rosters, setRosters] = useState({});
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState(null);
   const [query, setQuery] = useState('');
@@ -302,6 +337,11 @@ export default function Homebrew() {
         if (!alive) return;
         setEntries(rows ?? []);
         setCampaigns((camps ?? []).slice().sort((a, b) => a.name.localeCompare(b.name)));
+        // A failed roster only hides that campaign's gift buttons.
+        Promise.all((camps ?? []).map((c) => campaignsApi.listPlayers(c.id)
+          .then((ps) => [c.id, (ps ?? []).slice().sort((a, b) => a.player_name.localeCompare(b.player_name))])
+          .catch(() => [c.id, []])))
+          .then((pairs) => { if (alive) setRosters(Object.fromEntries(pairs)); });
       })
       .catch(fail)
       .finally(() => { if (alive) setLoading(false); });
@@ -398,16 +438,31 @@ export default function Homebrew() {
     } catch (err) { fail(err); }
   }
 
+  /** Fold a campaign's new use / reveal / gifts for one entry into the list. */
+  function applyUse(entry, campaign, r) {
+    setEntries((prev) => prev.map((e) => {
+      if (e.id !== entry.id) return e;
+      const rest = e.campaigns.filter((c) => c.campaign_id !== campaign.id);
+      return { ...e, campaigns: r.used
+        ? [...rest, { campaign_id: campaign.id, campaign_name: campaign.name,
+          is_public: r.is_public, granted_to: r.granted_to ?? [] }]
+        : rest };
+    }));
+  }
+
   async function changeUse(entry, campaign, to) {
     try {
       const r = await homebrewApi.setUse(campaign.id, entry.id, to);
-      setEntries((prev) => prev.map((e) => {
-        if (e.id !== entry.id) return e;
-        const rest = e.campaigns.filter((c) => c.campaign_id !== campaign.id);
-        return { ...e, campaigns: r.used
-          ? [...rest, { campaign_id: campaign.id, campaign_name: campaign.name, is_public: r.is_public }]
-          : rest };
-      }));
+      // Stopping use takes every gift back (the server cascades); keeping
+      // use keeps them, so carry the current list across.
+      const cur = entry.campaigns.find((c) => c.campaign_id === campaign.id);
+      applyUse(entry, campaign, { ...r, granted_to: r.used ? (cur?.granted_to ?? []) : [] });
+    } catch (err) { fail(err); }
+  }
+
+  async function changeGrant(entry, campaign, playerId, granted) {
+    try {
+      applyUse(entry, campaign, await homebrewApi.grant(campaign.id, entry.id, playerId, granted));
     } catch (err) { fail(err); }
   }
 
@@ -546,10 +601,12 @@ export default function Homebrew() {
                   Campaigns
                 </h3>
                 <p className="text-[0.7rem] text-text-muted italic">
-                  A campaign that uses it has it to hand. Its players see it only once it is revealed.
+                  A campaign that uses it has it to hand. Its players see it only once it is revealed,
+                  or a character it was given to.
                 </p>
-                <CampaignUse entry={selected} campaigns={campaigns}
-                  onChange={(c, to) => changeUse(selected, c, to)} />
+                <CampaignUse entry={selected} campaigns={campaigns} rosters={rosters}
+                  onChange={(c, to) => changeUse(selected, c, to)}
+                  onGrant={(c, pid, on) => changeGrant(selected, c, pid, on)} />
               </section>
             </div>
           )}
