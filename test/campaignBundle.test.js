@@ -367,10 +367,10 @@ describe('exporting part of a campaign — the route', () => {
 describe('an unresolved timeline actor is dropped, not stored raw', () => {
   it('resolveToken answers null when a name does not resolve', () => {
     /*
-     * It returned the token unchanged, so `npc_Grathul` landed where an
+     * It returned the token unchanged, so `npc_Borgun` landed where an
      * `npc_<id>` belongs. Full exports never triggered it; a partial one —
      * timelines without their NPCs — would have every time. Verified live:
-     * with the old fallback put back, `npc_Grathul` is stored.
+     * with the old fallback put back, `npc_Borgun` is stored.
      */
     const fn = imp.slice(imp.indexOf('const resolveToken = (tok) => {'), imp.indexOf('for (const { playerId, timelines } of playerPassB)'));
     for (const p of ['self', 'cp', 'rel', 'npc']) {
@@ -430,7 +430,7 @@ describe('importing under a name already in use', () => {
   });
 
   it('only among campaigns you can see, and only your own', () => {
-    // The Trash is not selectable, and another DM's "Leruhy" is not yours.
+    // The Trash is not selectable, and another DM's "Greyhollow" is not yours.
     const fn = source.slice(source.indexOf('async function campaignNameTaken'), source.indexOf('async function freeCampaignName'));
     expect(fn).toMatch(/WHERE dm_user_id = \$1 AND deleted_at IS NULL/);
   });
@@ -466,7 +466,7 @@ describe('replacing a campaign with a file', () => {
   });
 
   it('and the name check comes AFTER the trash', () => {
-    // Otherwise replacing "Leruhy" with a file called "Leruhy" clashes
+    // Otherwise replacing "Greyhollow" with a file called "Greyhollow" clashes
     // with the very campaign it is replacing.
     expect(imp.indexOf('UPDATE campaigns SET deleted_at = NOW()'))
       .toBeLessThan(imp.indexOf('campaignNameTaken(client'));

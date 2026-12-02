@@ -5,7 +5,7 @@
  *
  * **A character's name is unique within its campaign**, case-insensitively,
  * and free across campaigns — the same character may be played in two of
- * them. The bundle refers to a player by NAME, so two seats called "Davin"
+ * them. The bundle refers to a player by NAME, so two seats called "Tomas"
  * collapsed into one on import, taking the second one's inventory, diary and
  * timelines with them. Locations and NPCs already had this rule.
  *

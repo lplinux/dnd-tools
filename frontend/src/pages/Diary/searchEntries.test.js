@@ -8,9 +8,9 @@ import { describe, it, expect } from 'vitest';
 import { fold, entryText, searchEntries } from './searchEntries';
 
 const E = [
-  { id: 1, title: 'The Ultheon pact', body: 'A sealed letter found in the vault.', category: 'Documents' },
+  { id: 1, title: 'The Varkhan pact', body: 'A sealed letter found in the vault.', category: 'Documents' },
   { id: 2, title: 'Rope and chalk', body: 'Bought at the market.', category: 'Supplies' },
-  { id: 3, title: 'A name overheard', body: 'Grathul, spoken in Buldamar.', category: 'Documents' },
+  { id: 3, title: 'A name overheard', body: 'Borgun, spoken in Millbrook.', category: 'Documents' },
   { id: 4, title: 'Théa', body: null, category: null },
 ];
 const FIELDS = ['title', 'body', 'category'];
@@ -31,7 +31,7 @@ describe('matching', () => {
   });
 
   it('ignores case', () => {
-    expect(ids(searchEntries(E, 'ULTHEON', FIELDS))).toEqual([1]);
+    expect(ids(searchEntries(E, 'VARKHAN', FIELDS))).toEqual([1]);
   });
 
   it('ignores accents in both directions', () => {
@@ -43,12 +43,12 @@ describe('matching', () => {
   it('requires every term, in any order and any field', () => {
     expect(ids(searchEntries(E, 'letter vault', FIELDS))).toEqual([1]);
     expect(ids(searchEntries(E, 'vault letter', FIELDS))).toEqual([1]);
-    expect(ids(searchEntries(E, 'documents grathul', FIELDS))).toEqual([3]);
+    expect(ids(searchEntries(E, 'documents borgun', FIELDS))).toEqual([3]);
     expect(ids(searchEntries(E, 'letter market', FIELDS))).toEqual([]);
   });
 
   it('matches partial words, because people type prefixes', () => {
-    expect(ids(searchEntries(E, 'buld', FIELDS))).toEqual([3]);
+    expect(ids(searchEntries(E, 'mill', FIELDS))).toEqual([3]);
   });
 
   it('never matches across two different fields as if they were one string', () => {

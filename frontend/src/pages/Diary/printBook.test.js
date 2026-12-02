@@ -74,24 +74,24 @@ describe('buildDiaryBookHtml — escaping', () => {
 
 describe('buildDiaryBookHtml — credits and the party annex', () => {
   const roster = {
-    dm_name: 'pablo',
+    dm_name: 'morgan',
     players: [
-      { player_name: 'laura', character_name: 'Iris', picture_data: 'data:image/png;base64,AAA', public_info: 'A **druid** of Eldath.' },
-      { player_name: 'rafael', character_name: 'Euphrosynth', picture_url: null, public_info: null },
+      { player_name: 'alex', character_name: 'Lark', picture_data: 'data:image/png;base64,AAA', public_info: 'A **druid** of Eldath.' },
+      { player_name: 'sam', character_name: 'Theodora', picture_url: null, public_info: null },
     ],
   };
-  const html = buildDiaryBookHtml({ campaignName: 'Leruhy', entries: [entry()], roster });
+  const html = buildDiaryBookHtml({ campaignName: 'Greyhollow', entries: [entry()], roster });
 
   it('names the DM and the table on the title page', () => {
     expect(html).toContain('Dungeon Master');
-    expect(html).toContain('pablo');
-    expect(html).toContain('Iris');
+    expect(html).toContain('morgan');
+    expect(html).toContain('Lark');
   });
 
   it('adds an annex with a bio per player', () => {
     expect(html).toContain('class="annex"');
     expect(html).toContain('The Party');
-    expect(html).toContain('played by laura');
+    expect(html).toContain('played by alex');
     expect(html).toContain('<strong');              // public_info rendered as markdown
   });
 
@@ -101,7 +101,7 @@ describe('buildDiaryBookHtml — credits and the party annex', () => {
   });
 
   it('omits the annex entirely when there is no roster', () => {
-    const bare = buildDiaryBookHtml({ campaignName: 'Leruhy', entries: [entry()] });
+    const bare = buildDiaryBookHtml({ campaignName: 'Greyhollow', entries: [entry()] });
     expect(bare).not.toContain('class="annex"');
     expect(bare).not.toContain('Dungeon Master');
   });

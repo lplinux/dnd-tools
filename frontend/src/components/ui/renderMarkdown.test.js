@@ -105,7 +105,7 @@ describe('renderMd — links', () => {
 describe('[[cross-links]]', () => {
   const INDEX = buildIndex({
     locations: [{ id: 1, name: 'Waterdeep' }, { id: 3, name: 'Th\u00e9a' }],
-    npcs: [{ id: 10, name: 'Grathul' }],
+    npcs: [{ id: 10, name: 'Borgun' }],
   });
 
   it('renders a resolved name as a link carrying the id, not the name', () => {
@@ -147,7 +147,7 @@ describe('[[cross-links]]', () => {
 
   it('emits only kind:id in the attribute, whatever the name was', () => {
     // Every data-xlink in the output must be two tokens of our own making.
-    const html = renderMd('[[Waterdeep]] [[npc:Grathul]] [[Th\u00e9a|x]]', INDEX);
+    const html = renderMd('[[Waterdeep]] [[npc:Borgun]] [[Th\u00e9a|x]]', INDEX);
     const attrs = [...html.matchAll(/data-xlink="([^"]*)"/g)].map((m) => m[1]);
     expect(attrs).toEqual(['location:1', 'npc:10', 'location:3']);
     for (const a of attrs) expect(a).toMatch(/^(location|npc):\d+$/);
@@ -168,7 +168,7 @@ describe('[[cross-links]]', () => {
   it('emits no event-handler attribute on any element, for any input', () => {
     const nasty = [
       '[[Waterdeep|" onclick="x]]', '[[" onload="x]]', '[[Waterdeep|</a><img onerror=x>]]',
-      '[[npc:Grathul|\'onfocus=\'x]]', '[[Waterdeep|a" autofocus b="]]',
+      '[[npc:Borgun|\'onfocus=\'x]]', '[[Waterdeep|a" autofocus b="]]',
     ].join('\n\n');
     const html = renderMd(nasty, INDEX);
     for (const tag of html.match(/<[a-z][^>]*>/g) ?? []) {
@@ -207,11 +207,11 @@ describe('[[cross-links]]', () => {
   });
 
   it('honours a kind prefix', () => {
-    expect(renderMd('[[npc:Grathul]]', INDEX)).toContain('data-xlink="npc:10"');
+    expect(renderMd('[[npc:Borgun]]', INDEX)).toContain('data-xlink="npc:10"');
   });
 
   it('handles several on one line', () => {
-    const html = renderMd('[[Waterdeep]] then [[npc:Grathul]] then [[Nowhere]]', INDEX);
+    const html = renderMd('[[Waterdeep]] then [[npc:Borgun]] then [[Nowhere]]', INDEX);
     expect(html).toContain('data-xlink="location:1"');
     expect(html).toContain('data-xlink="npc:10"');
     expect(html).toContain('xlink-dead">Nowhere</span>');
@@ -261,8 +261,8 @@ describe('renderMd — tables', () => {
   });
 
   it('keeps a [[Name|label]] link in one cell — its pipe is not a column', () => {
-    const links = buildIndex({ npcs: [{ id: 7, name: 'Zyrina' }] });
-    const out = renderMd('| Who | Where |\n|---|---|\n| [[Zyrina|the mage]] | Chavyondat |', links);
+    const links = buildIndex({ npcs: [{ id: 7, name: 'Selka' }] });
+    const out = renderMd('| Who | Where |\n|---|---|\n| [[Selka|the mage]] | Oakridge |', links);
     expect(out.match(/<td /g)).toHaveLength(2);
     expect(out).toContain('data-xlink="npc:7"');
     expect(out).toContain('>the mage</a>');

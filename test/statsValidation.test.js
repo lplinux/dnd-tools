@@ -82,7 +82,7 @@ describe('validateStats stays in step with the sheet', () => {
   it('survives a full round-trip of a realistic sheet unchanged', () => {
     const sheet = Object.fromEntries(emitted.map(k => [k, '']));
     Object.assign(sheet, {
-      char_name: 'Nerida Stormtide',
+      char_name: 'Ondine Brightwater',
       char_class: 'Cleric',
       level: '7',
       cr: '1/2',                       // fractions, not numbers

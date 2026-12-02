@@ -72,7 +72,7 @@ describe('findRanges', () => {
 
 describe('queryTerms', () => {
   it('folds, splits and deduplicates', () => {
-    expect(queryTerms('  Théa   THEA  grathul ')).toEqual(['grathul', 'thea']);
+    expect(queryTerms('  Théa   THEA  borgun ')).toEqual(['borgun', 'thea']);
   });
 
   it('puts the longest first, so a short term cannot carve up a long match', () => {

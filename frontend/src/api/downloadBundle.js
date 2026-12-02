@@ -7,12 +7,12 @@
  *   <module>[-<campaign>][-<name>]-<YYYY-MM-DD>.json
  *
  *   campaign-the-last-performance-2026-10-02.json
- *   character-leruhy-teudis-2026-10-02.json
- *   journey-map-leruhy-road-to-nyth-2026-10-02.json
+ *   character-greyhollow-corwin-2026-10-02.json
+ *   journey-map-greyhollow-road-to-kessel-2026-10-02.json
  *
  * Before this, five hooks each had their own copy of the Blob + anchor dance
- * and their own idea of a filename — `teudis.json`, `journey-map-x.json`,
- * `leruhy-campaign.json` — so a folder of exports gave no clue what any of them
+ * and their own idea of a filename — `corwin.json`, `journey-map-x.json`,
+ * `greyhollow-campaign.json` — so a folder of exports gave no clue what any of them
  * were or when they were taken. The date matters most: these are backups, and
  * backups that cannot be ordered are hard to trust.
  */
@@ -29,7 +29,7 @@ export const IMPORT_LIMIT_MB = 50;
 /** Lowercase, hyphenated, ASCII-ish — safe on every filesystem. */
 export function slugify(s) {
   return String(s ?? '')
-    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')   // Ailyssë → Ailysse
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')   // Mirellë → Mirelle
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')

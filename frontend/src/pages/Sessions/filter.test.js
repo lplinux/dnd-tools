@@ -12,7 +12,7 @@ const item = (id, title, over = {}) => ({
 const items = [
   item(1, 'Ambush at the ford'),
   item(2, 'If they refuse', { parent_id: 1 }),
-  item(3, 'Grathul speaks', { parent_id: 2, state: 'done' }),
+  item(3, 'Borgun speaks', { parent_id: 2, state: 'done' }),
   item(4, 'The princess and the cat', { state: 'ready' }),
   item(5, 'Somewhere else', { section: 'prep' }),
 ];
@@ -25,12 +25,12 @@ describe('text search', () => {
   });
 
   it('keeps the ancestors of a deep match, marked as context', () => {
-    const t = filterTree(items, 'beats', 'grathul', none);
+    const t = filterTree(items, 'beats', 'borgun', none);
     expect(t).toHaveLength(1);
     expect(t[0].title).toBe('Ambush at the ford');
     expect(t[0]._context, 'the ancestor should be context, not a hit').toBe(true);
     expect(t[0].children[0]._context).toBe(true);
-    expect(t[0].children[0].children[0].title).toBe('Grathul speaks');
+    expect(t[0].children[0].children[0].title).toBe('Borgun speaks');
     expect(t[0].children[0].children[0]._context).toBeUndefined();
   });
 
@@ -42,7 +42,7 @@ describe('text search', () => {
     expect(t.map((i) => i.title)).toEqual(['Ambush at the ford']);
     expect(t[0]._context).toBeUndefined();
     expect(t[0].children[0].title).toBe('If they refuse');
-    expect(t[0].children[0].children[0].title).toBe('Grathul speaks');
+    expect(t[0].children[0].children[0].title).toBe('Borgun speaks');
   });
 
   it('matches on a substring, so "the" also finds "they"', () => {
@@ -87,7 +87,7 @@ describe('state filter', () => {
     const t = filterTree(items, 'beats', '', new Set(['done']));
     expect(t[0].title).toBe('Ambush at the ford');
     expect(t[0]._context).toBe(true);
-    expect(t[0].children[0].children[0].title).toBe('Grathul speaks');
+    expect(t[0].children[0].children[0].title).toBe('Borgun speaks');
   });
 
   it('combines with the text search', () => {

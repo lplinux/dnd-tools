@@ -24,7 +24,7 @@ const group = (label, items) => ({ key: label ?? '\u0000', label, items });
 
 describe('buildNotesHtml — what reaches the page', () => {
   it('prints the entries it is given, with their markdown rendered', () => {
-    const html = buildNotesHtml({ title: 'Leruhy', groups: [group('Clues', [note()])] });
+    const html = buildNotesHtml({ title: 'Greyhollow', groups: [group('Clues', [note()])] });
     expect(html).toContain('The cellar key');
     expect(html).toContain('<strong');
     expect(html).toContain('Clues');
@@ -142,13 +142,13 @@ describe('the meta lines are plain text', () => {
 
   it('a journal entry gives who, where and when', () => {
     const line = journalMetaText({
-      author_character: 'Thalia', location_name: 'Buldamar', in_game_day: null,
+      author_character: 'Thalia', location_name: 'Millbrook', in_game_day: null,
     }, 'harptos');
-    expect(line).toBe('Thalia · Buldamar');
+    expect(line).toBe('Thalia · Millbrook');
   });
 
   it('falls back to the username when there is no character', () => {
-    expect(journalMetaText({ author_username: 'pablo' }, 'harptos')).toBe('pablo');
+    expect(journalMetaText({ author_username: 'morgan' }, 'harptos')).toBe('morgan');
   });
 
   it('marks a DM-only entry on the paper', () => {

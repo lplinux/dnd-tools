@@ -103,7 +103,7 @@ describe('what it hands back', () => {
   });
 
   it('hides the location of an NPC standing somewhere secret', () => {
-    // From a PLAYER. Revealing Grathul must not reveal the undiscovered
+    // From a PLAYER. Revealing Borgun must not reveal the undiscovered
     // place he is standing in.
     expect(body).toMatch(/CASE WHEN l\.is_public OR \$2 THEN l\.name END/);
   });

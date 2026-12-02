@@ -5,7 +5,7 @@
  *
  * NOT the book in printBook.js, deliberately. That one gives each entry a page
  * of its own with a drop cap, which is right for a dozen long session write-ups
- * and absurd for forty short notes — "Found a key, Buldamar cellars" would get
+ * and absurd for forty short notes — "Found a key, Millbrook cellars" would get
  * an A4 sheet to itself. These flow continuously under their group headings,
  * two columns wide, which is what a pile of short notes wants.
  *

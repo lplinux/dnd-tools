@@ -314,7 +314,7 @@ export default function ItemCards({ embedded = false }) {
    *
    * The server refuses a card someone is holding and answers with their names.
    * That refusal is the feature: it turns "delete this" into "delete this, and
-   * take it off Iris in Leruhy", which is a different decision. Only after the
+   * take it off Lark in Greyhollow", which is a different decision. Only after the
    * DM has read the names does the forced delete go through.
    */
   async function handleDelete(row) {

@@ -6,7 +6,7 @@
  *
  * It replaced a yes/no `confirm()`, which could not offer three things and a
  * name field — and so never asked the question that mattered most: you
- * already HAVE a campaign called this. Importing anyway made two "Leruhy"s,
+ * already HAVE a campaign called this. Importing anyway made two "Greyhollow"s,
  * and every list in the app became a guess.
  *
  * "Replace" means two different things, and the dialog says which:

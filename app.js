@@ -1063,7 +1063,7 @@ app.get('/api/campaigns/trash', requireRole(['dm']), async (req, res) => {
 /*
  * Campaign names, per DM, among the campaigns they can SEE.
  *
- * Two live campaigns called "Leruhy" made every list in the app ambiguous —
+ * Two live campaigns called "Greyhollow" made every list in the app ambiguous —
  * the sidebar, the PC Sheet's campaign selector, an import's "replace this?"
  * — and the import was the usual way to get a second one. Case-insensitive,
  * like NPC and location names. The trash does not count: nothing there is
@@ -1084,7 +1084,7 @@ async function campaignNameTaken(db, userId, name, exceptId = null) {
   return r.rows.length > 0;
 }
 
-/** "Leruhy" → "Leruhy (2)", "Leruhy (3)" … whichever is free first. */
+/** "Greyhollow" → "Greyhollow (2)", "Greyhollow (3)" … whichever is free first. */
 async function freeCampaignName(db, userId, name, exceptId = null) {
   const base = String(name).trim().replace(/\s+\(\d+\)$/, '');
   for (let n = 2; n < 1000; n += 1) {
@@ -1254,7 +1254,7 @@ app.post('/api/campaigns/:campaignId/players', requireRole(['dm']), async (req, 
 
     res.json({ success: true, playerId });
   } catch (error) {
-    // The (campaign_id, LOWER(player_name)) index. Adding a second "Davin"
+    // The (campaign_id, LOWER(player_name)) index. Adding a second "Tomas"
     // is a thing a DM will do by accident, and it deserves a sentence
     // rather than a 500.
     if (error.code === '23505') {
@@ -5005,8 +5005,8 @@ async function mySeats(campaignId, userId) {
 // MATCHING HAPPENS IN NODE, not in SQL, and that is the interesting decision.
 // `ILIKE '%thea%'` will not find "Théa", and folding accents in Postgres needs
 // the `unaccent` extension — a CREATE EXTENSION this self-hosted app cannot
-// assume it has rights to run. These are campaign notes full of Buldamar,
-// Théa and Grathul, and half the time they get typed without the accents, so
+// assume it has rights to run. These are campaign notes full of Millbrook,
+// Théa and Borgun, and half the time they get typed without the accents, so
 // accent folding is the feature rather than a nicety. The cost is reading the
 // rows and filtering them here; a campaign is hundreds of rows, not millions,
 // and ROW_CAP below keeps the worst case bounded.
@@ -5066,7 +5066,7 @@ function searchExcerpt(text, folded, needle, radius = 60) {
  * Does this row match every term, and where is the best excerpt?
  *
  * Every term must appear SOMEWHERE in the row, not all in one field — so
- * "grathul buldamar" finds the entry whose title names one and whose body
+ * "borgun millbrook" finds the entry whose title names one and whose body
  * names the other. The excerpt comes from the first field holding the first
  * term, which is the one the reader is most likely looking for.
  */
@@ -5711,7 +5711,7 @@ app.put('/api/campaigns/:campaignId/journal/:entryId', requireAuth, async (req, 
  * did not write the entry, so they may not change a word of it, and nothing
  * here can make anything LESS visible. Public means dm_only=false and no one
  * in particular, so the seat goes with it — the CHECK would allow keeping
- * it, but a public entry "for Iris" would be a label with no meaning.
+ * it, but a public entry "for Lark" would be a label with no meaning.
  *
  * A single conditional UPDATE: the entry must still be DM-only and still be
  * for one of the caller's own seats. Anything else — someone else's entry,
@@ -5801,7 +5801,7 @@ app.get('/api/campaigns/:campaignId/npcs', requireRole(['dm', 'player']), async 
 
     // `location_name` is joined rather than fetched separately so a list of
     // forty NPCs is one query. For a player it is nulled when the LOCATION is
-    // hidden, independently of the NPC: knowing Grathul is visible must not
+    // hidden, independently of the NPC: knowing Borgun is visible must not
     // reveal that he is standing in a place they have not found.
     const r = await pool.query(
       isDM
@@ -9878,8 +9878,8 @@ app.post('/api/campaigns/import', requireRole(['dm']), async (req, res) => {
       }
     }
 
-    // After the replaced one is trashed, so replacing "Leruhy" with a file
-    // called "Leruhy" is not refused for clashing with itself.
+    // After the replaced one is trashed, so replacing "Greyhollow" with a file
+    // called "Greyhollow" is not refused for clashing with itself.
     if (await campaignNameTaken(client, req.session.userId, name)) {
       const suggestion = await freeCampaignName(client, req.session.userId, name);
       await client.query('ROLLBACK');
@@ -10157,7 +10157,7 @@ app.post('/api/campaigns/import', requireRole(['dm']), async (req, res) => {
      * A timeline actor, from its name in the file to its id here — or NULL
      * when it does not resolve, and the caller drops it.
      *
-     * It used to return the token unchanged, which stored `npc_Grathul`
+     * It used to return the token unchanged, which stored `npc_Borgun`
      * where an `npc_<id>` belongs: a row that parses to NaN wherever actors
      * are read. A full export never triggered it, because every name it
      * carries is also in the file. A partial one — timelines without their
@@ -11244,7 +11244,7 @@ async function initializeDatabase() {
      * Migrate: a character's name is unique within its campaign,
      * case-insensitively — the third table to get this rule, after locations
      * and NPCs, and for the same reason. The bundle refers to a player by
-     * NAME, so two seats called "Davin" collapse into one on import, taking
+     * NAME, so two seats called "Tomas" collapse into one on import, taking
      * their inventory, diary and timelines with them.
      *
      * Across campaigns a name is free: the same character may be played in
@@ -12067,7 +12067,7 @@ async function initializeDatabase() {
      * One player who may read a DM-only entry.
      *
      * A refinement of dm_only rather than a replacement: public is
-     * dm_only=false, hidden is dm_only with no one here, and "just for Iris"
+     * dm_only=false, hidden is dm_only with no one here, and "just for Lark"
      * is dm_only with her seat here. Every query written against dm_only
      * before this column existed therefore treats a one-player entry as
      * hidden — anything that forgets about it fails closed, not open.
@@ -12406,7 +12406,7 @@ async function initializeDatabase() {
      * Migrate: NPC names unique per campaign, case-insensitively.
      *
      * The table already had UNIQUE (campaign_id, name), which is exact —
-     * "Grathul" and "grathul" could both exist and then resolve
+     * "Borgun" and "borgun" could both exist and then resolve
      * unpredictably, since every lookup that matters (the bundle's NPC refs,
      * the cross-connection refs, the `[[Name]]` index) keys on the NAME.
      * Locations settled this long ago with a LOWER(name) index; this brings

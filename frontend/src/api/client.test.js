@@ -50,7 +50,7 @@ describe('mutating methods', () => {
       .mockResolvedValueOnce(reply(200, { user: null, csrfToken: TOKEN }))   // the lazy /auth/user
       .mockResolvedValueOnce(reply(200, { id: 1 }));                          // the write
 
-    await client.post('/campaigns', { name: 'Leruhy' });
+    await client.post('/campaigns', { name: 'Greyhollow' });
 
     expect(globalThis.fetch).toHaveBeenCalledTimes(2);
     expect(callN(0)[0]).toBe('/api/auth/user');
@@ -108,7 +108,7 @@ describe('a stale token', () => {
       .mockResolvedValueOnce(reply(200, { user: null, csrfToken: TOKEN2 }))
       .mockResolvedValueOnce(reply(200, { saved: true }));
 
-    const out = await client.put('/pc/1/stats', { char_name: 'Nerida' });
+    const out = await client.put('/pc/1/stats', { char_name: 'Ondine' });
 
     expect(out).toEqual({ saved: true });
     expect(headerN(1)).toBe(TOKEN);      // the attempt that failed

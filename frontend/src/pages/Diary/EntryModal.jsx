@@ -70,7 +70,7 @@ export default function EntryModal({
         <FormField label={`${groupLabel} (optional)`}>
           <input className={FIELD_INPUT} value={form.group} onChange={set('group')} maxLength={120}
             list="diary-group-options"
-            placeholder={groupLabel === 'Chapter' ? 'e.g. Act I — The Road to Nyth' : 'e.g. Session notes'} />
+            placeholder={groupLabel === 'Chapter' ? 'e.g. Act I — The Road to Kessel' : 'e.g. Session notes'} />
           <datalist id="diary-group-options">
             {groupOptions.map((g) => <option key={g} value={g} />)}
           </datalist>

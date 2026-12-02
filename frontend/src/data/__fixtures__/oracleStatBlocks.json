@@ -1,6 +1,6 @@
 {
- "Vhessk": {
-  "char_name": "Vhessk the Hollow Tide",
+ "Kroth": {
+  "char_name": "Kroth the Black Reef",
   "race": "Sahuagin",
   "sex": "Male",
   "alignment": "Lawful Evil",
@@ -57,7 +57,7 @@
    "condimmune": [],
    "damagetype": []
   },
-  "personality": "The Wave Shaper, Tide Sovereign of the Szeth'Rathul. Hunched and twisted even by wave shaper standards.",
+  "personality": "A sahuagin wave shaper and tide sovereign. Hunched and twisted even by wave shaper standards.",
   "spec_traits": "Legendary Resistance (3/Day). If he fails a saving throw, he can choose to succeed instead.\nBlood Frenzy. Advantage on melee attack rolls against any creature that doesn't have all its hit points.\nLimited Amphibiousness. Breathes air and water, but must submerge at least once every 4 hours.\nShark Telepathy. He can magically command any shark within 120 feet.\nTidal Ward. Water coils around him. The ground within 15 feet is difficult terrain for his enemies, and he has advantage on saves against being moved or knocked prone.",
   "features": "AC 16 (coral carapace). HP 142 (19d8 + 57). Challenge 6 (2,300 XP), proficiency +3.",
   "equipment": "Trident. Coral carapace.",
@@ -68,8 +68,8 @@
   "special_abilities": "THE DROWNED PACT — when he drops to 0 hit points, once only.\nHe dies, and then he stands up. He gains 20 temporary hit points that cannot be healed, restored or replenished by any means. When those are gone, he is gone. On standing, he immediately uses The Drowned Answer; after that he acts normally, legendary actions and all.\n\nTHE DROWNED ANSWER. He does not cast it. He opens his mouth and lets something else use it. The voice is not his.\nEverything that ever drowned in this lake surfaces at once — triton, sahuagin, fish, children. 60-foot radius centred on him. DC 15 Constitution, 21 (6d6) necrotic, half on a success. The water goes black and stays black.\nThe other sahuagin are not immune, and they will be horrified. This is not Sekolah's magic and every one of them knows it on sight.",
   "dm_notes": ""
  },
- "Ssharai": {
-  "char_name": "Ssharai, the Drowned Mother",
+ "Ysolde": {
+  "char_name": "Ysolde, the Deep Mother",
   "race": "Sahuagin",
   "sex": "Female",
   "alignment": "Lawful Evil",
@@ -123,7 +123,7 @@
    "condimmune": [],
    "damagetype": []
   },
-  "personality": "Priestess of Sekolah. Believes every word she speaks for him — which is exactly what makes her arguable with.",
+  "personality": "A sahuagin priestess. Believes every word she speaks for her god — which is exactly what makes her arguable with.",
   "spec_traits": "Blood Frenzy. Advantage on melee attack rolls against any creature that doesn't have all its hit points.\nLimited Amphibiousness. She can breathe air and water, but needs to be submerged at least once every 4 hours to avoid suffocating.\nShark Telepathy. She can magically command any shark within 120 feet of her, using a limited telepathy.",
   "features": "Spellcasting. A 6th-level spellcaster; Wisdom, save DC 12, +4 to hit. Slots 4 / 3 / 3.\nAC 12 (natural armour). HP 33 (6d8 + 6). Challenge 2 (450 XP), proficiency +2.",
   "spell_names": {
@@ -133,15 +133,15 @@
    "3": "Mass Healing Word, Tongues"
   },
   "equipment": "",
-  "actions": "Multiattack. Two melee attacks: one with her Bite and one with her Claws.\nBite. Melee Weapon Attack: +3 to hit, reach 5 ft., one target. Hit: 3 (1d4 + 1) piercing.\nClaws. Melee Weapon Attack: +3 to hit, reach 5 ft., one target. Hit: 3 (1d4 + 1) slashing.\nControl Water (1/Day). Concentration, up to 10 minutes. She takes hold of water she can see within 300 feet, in a cube up to 100 feet on a side, and chooses one of four effects. She can change the effect on a later turn.\n  Flood. Raise the water level by up to 20 feet, or — in a body at least 50 feet wide — send a 20-foot wave crashing in a direction she chooses: DC 12 Strength or be knocked prone and carried with it.\n  Part Water. Open a trench through the area, its sides walls of water.\n  Redirect Flow. Make flowing water run in a direction she chooses, even over obstacles, up walls and in other unlikely directions.\n  Whirlpool. Exactly as Vhessk's, using her DC 12.",
+  "actions": "Multiattack. Two melee attacks: one with her Bite and one with her Claws.\nBite. Melee Weapon Attack: +3 to hit, reach 5 ft., one target. Hit: 3 (1d4 + 1) piercing.\nClaws. Melee Weapon Attack: +3 to hit, reach 5 ft., one target. Hit: 3 (1d4 + 1) slashing.\nControl Water (1/Day). Concentration, up to 10 minutes. She takes hold of water she can see within 300 feet, in a cube up to 100 feet on a side, and chooses one of four effects. She can change the effect on a later turn.\n  Flood. Raise the water level by up to 20 feet, or — in a body at least 50 feet wide — send a 20-foot wave crashing in a direction she chooses: DC 12 Strength or be knocked prone and carried with it.\n  Part Water. Open a trench through the area, its sides walls of water.\n  Redirect Flow. Make flowing water run in a direction she chooses, even over obstacles, up walls and in other unlikely directions.\n  Whirlpool. Exactly as Kroth's, using her DC 12.",
   "dm_notes": "",
   "bonus_actions": "",
   "leg_actions": "",
   "lair_actions": "",
   "special_abilities": ""
  },
- "Nerida Stormtide": {
-  "char_name": "Nerida Stormtide",
+ "Ondine Brightwater": {
+  "char_name": "Ondine Brightwater",
   "race": "Humanoid",
   "sex": "Female",
   "alignment": "Neutral Good",
@@ -198,8 +198,8 @@
    "condimmune": [],
    "damagetype": []
   },
-  "personality": "Oracle of Nathoud — the oracle who warned Nathoud's king that something was coming. Ally.",
-  "spec_traits": "Already Seen It (3/Day). She can't be surprised. When a creature she can see attacks her or an ally within 30 feet, she imposes disadvantage on that roll — she called the warning half a second early.\nForeseen, Not Fearless. Advantage on saves against being charmed or frightened. Not immunity: she has seen worse than you coming, but she is not unshakeable.\nThe Tide Remembers (1/Day). She asks the waters about one event that happened within Nathoud in the past 500 years. Images and feeling, never words.",
+  "personality": "An oracle who warned her king that something was coming. Ally.",
+  "spec_traits": "Already Seen It (3/Day). She can't be surprised. When a creature she can see attacks her or an ally within 30 feet, she imposes disadvantage on that roll — she called the warning half a second early.\nForeseen, Not Fearless. Advantage on saves against being charmed or frightened. Not immunity: she has seen worse than you coming, but she is not unshakeable.\nThe Tide Remembers (1/Day). She asks the waters about one event that happened within the city in the past 500 years. Images and feeling, never words.",
   "features": "Spellcasting. Wisdom, save DC 15, +7 to hit; 7th-level caster, slots 4 / 3 / 3 / 1.\nTreat as Challenge 4.",
   "spell_names": {
    "0": "Guidance, Mending, Ray of Frost, Thaumaturgy",
@@ -216,8 +216,8 @@
   "lair_actions": "",
   "special_abilities": ""
  },
- "Pilika Greenbottle": {
-  "char_name": "Pilika Greenbottle",
+ "Tansy Quickfoot": {
+  "char_name": "Tansy Quickfoot",
   "race": "Halfling",
   "sex": "Female",
   "alignment": "Chaotic Good",
@@ -275,7 +275,7 @@
    "condimmune": [],
    "damagetype": []
   },
-  "personality": "Met at the petrified village and again in the Great Wild Wood, where she and Seryla were heading to Laputa to research the ice. Asked to come to Nathoud. Ally.",
+  "personality": "A halfling bard met on the road, travelling with a scholar companion. Ally.",
   "spec_traits": "Jack of All Trades. +1 to any ability check she is not already proficient in.\nLucky. Reroll a natural 1 on an attack, check or save.\nBrave. Advantage against being frightened.\nHalfling Nimbleness. Can move through the space of any creature larger than her.\nSong of Rest (d8). Allies who spend a short rest with her regain an extra d8 when they spend Hit Dice.",
   "features": "Spellcasting. Charisma, save DC 15, +7 to hit; slots 4 / 3 / 3 / 1. Ten prepared bard spells, plus two from Magical Discoveries (Beacon of Hope, Counterspell) — the College of Lore feature at 6th level, which takes two spells from the Cleric, Druid or Wizard lists. (Magical Secrets is the separate 10th-level feature; she does not have it.)\nCountercharm. Action. Until the end of her next turn, she and allies within 30 feet have advantage on saves against being frightened or charmed, for as long as she keeps performing.",
   "spell_names": {
@@ -285,7 +285,7 @@
    "3": "Hypnotic Pattern, Mass Healing Word, Counterspell",
    "4": "Greater Invisibility, Beacon of Hope"
   },
-  "equipment": "Normally studded leather (AC 15), an instrument and a component pouch. In the Oracle's Chamber she has lost everything she carried.",
+  "equipment": "Normally studded leather (AC 15), an instrument and a component pouch. In the oracle's sanctum she has lost everything she carried.",
   "actions": "Vicious Mockery (Cantrip). One creature within 60 ft. that can hear her. DC 15 Wisdom save or 5 (2d4) psychic and disadvantage on its next attack roll before the end of its next turn.\nUnarmed Strike. +2 to hit, 1 bludgeoning. She has no weapon.",
   "bonus_actions": "Bardic Inspiration (d8, 4/Short Rest). Bonus action. One creature other than herself within 60 feet who can hear her gains a d8 for 10 minutes, added to one attack roll, ability check or saving throw of its choice.\nCutting Words. Reaction, expending one Bardic Inspiration. When a creature within 60 feet that she can see makes an attack roll, ability check or damage roll, she subtracts a d8 from it — declared after the roll, before the outcome.",
   "dm_notes": "",
