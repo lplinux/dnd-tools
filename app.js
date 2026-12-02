@@ -6908,8 +6908,15 @@ app.delete('/api/campaigns/:campaignId/surveys/:surveyId/runs/:runId', requireRo
  * answers: the comparison is the feature, and a client that had to average
  * them itself would disagree with the next client that tried.
  *
- * Comments come back WITHOUT a respondent, on an anonymous survey, because
- * the response row has no player on it to join to.
+ * Beside the averages, every single answer — its score AND its comment —
+ * so the DM can read what each player said, not only what they wrote. Only
+ * comments came back before, so a score with no comment was invisible, and
+ * a comment was shown without the number it explained.
+ *
+ * On an anonymous survey the answers come back WITHOUT a respondent (the
+ * response row has no player on it to join to), and ordered by content
+ * rather than by response id — the order people answered in is the same
+ * order as the attendance list, and would hand the names straight back.
  */
 app.get('/api/campaigns/:campaignId/surveys/:surveyId/results', requireRole(['dm', 'admin']), async (req, res) => {
   const { campaignId, surveyId } = req.params;
@@ -6919,7 +6926,7 @@ app.get('/api/campaigns/:campaignId/surveys/:surveyId/results', requireRole(['dm
     const survey = await surveyInCampaign(campaignId, surveyId);
     if (!survey) return res.status(404).json({ error: 'Survey not found' });
 
-    const [qs, runs, stats, comments, seats] = await Promise.all([
+    const [qs, runs, stats, answers, seats] = await Promise.all([
       pool.query(`SELECT * FROM campaign_survey_questions
                    WHERE survey_id=$1 ORDER BY position ASC, id ASC`, [surveyId]),
       pool.query(`SELECT r.*,
@@ -6938,13 +6945,15 @@ app.get('/api/campaigns/:campaignId/surveys/:surveyId/results', requireRole(['dm
           WHERE r.survey_id = $1 AND a.score IS NOT NULL
           GROUP BY a.question_id, p.run_id`, [surveyId]),
       pool.query(
-        `SELECT a.question_id, p.run_id, a.comment, cp.player_name
+        `SELECT a.question_id, p.run_id, a.score, NULLIF(a.comment, '') AS comment, cp.player_name
            FROM campaign_survey_answers a
            JOIN campaign_survey_responses p ON p.id = a.response_id
            JOIN campaign_survey_runs r      ON r.id = p.run_id
            LEFT JOIN campaign_players cp    ON cp.id = p.player_id
-          WHERE r.survey_id = $1 AND a.comment IS NOT NULL AND a.comment <> ''
-          ORDER BY p.id ASC`, [surveyId]),
+          WHERE r.survey_id = $1 AND (a.score IS NOT NULL OR (a.comment IS NOT NULL AND a.comment <> ''))
+          ORDER BY ${survey.anonymous
+            ? 'a.score DESC NULLS LAST, a.comment ASC NULLS LAST'
+            : 'cp.player_name ASC NULLS LAST, p.id ASC'}`, [surveyId]),
       // Who has answered each run. Kept apart from the answers themselves,
       // so this works on an anonymous survey without compromising it.
       pool.query(
@@ -6960,7 +6969,7 @@ app.get('/api/campaigns/:campaignId/surveys/:surveyId/results', requireRole(['dm
       questions: qs.rows,
       runs: runs.rows,
       stats: stats.rows,
-      comments: comments.rows,
+      answers: answers.rows,
       submitted: seats.rows,
     });
   } catch (e) { res.status(500).json({ error: e.message }); }

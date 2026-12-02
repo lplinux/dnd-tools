@@ -23,7 +23,17 @@ const AuthContext = createContext(null);
  * a browser that has not been used since the move still has the old copy,
  * which the Item Cards page reads once and offers to rescue.
  */
-const PER_SITTING_KEYS = ['ic-print-tray', 'ic-migrated'];
+const PER_SITTING_KEYS = ['ic-print-tray', 'ic-migrated', 'survey-snoozed-runs'];
+// 'survey-snoozed-runs' is SurveyBubble's SNOOZE_KEY: "Not now" on a survey
+// lasts until the next sign-in, not forever.
+
+/** Drop what one sitting left behind — on sign-out, and again on sign-in. */
+function clearSitting() {
+  for (const key of PER_SITTING_KEYS) {
+    try { sessionStorage.removeItem(key); } catch { /* private mode */ }
+    try { localStorage.removeItem(key); } catch { /* ditto */ }
+  }
+}
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -52,6 +62,10 @@ export function AuthProvider({ children }) {
    */
   async function login(username, password, rememberMe = false) {
     const data = await authApi.login(username, password, rememberMe);
+    // Also on the way IN: a session that simply expired never went through
+    // logout(), and its leftovers — a survey snoozed last week — would
+    // otherwise carry over into this new sign-in.
+    clearSitting();
     setUser(data.user);
     return data.user;
   }
@@ -74,10 +88,7 @@ export function AuthProvider({ children }) {
    */
   async function logout() {
     await authApi.logout();
-    for (const key of PER_SITTING_KEYS) {
-      try { sessionStorage.removeItem(key); } catch { /* private mode */ }
-      try { localStorage.removeItem(key); } catch { /* ditto */ }
-    }
+    clearSitting();
     setUser(null);
   }
 

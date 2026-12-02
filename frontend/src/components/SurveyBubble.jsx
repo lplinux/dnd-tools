@@ -15,10 +15,13 @@
  * minutes sooner. A run answered on the link page is dropped by event — see
  * ANSWERED_EVENT — rather than by refetching on every navigation.
  *
- * Dismissal is per browser and per run (`localStorage`), so closing the
- * bubble does not mean "answered": it comes back next session, and the DM's
- * "who has answered" list is unaffected by it. Storage is wrapped because it
- * throws in a private window, and a survey prompt is not worth a crash.
+ * Dismissal is per browser and per run (`localStorage`), and lasts until
+ * the next sign-in: AuthContext clears SNOOZE_KEY on login and logout. So
+ * "Not now" does not mean "answered" — the bubble is back after the next
+ * login, and the DM's "who has answered" list is unaffected by it. It used
+ * to be kept forever, so a run skipped once never came back. Storage is
+ * wrapped because it throws in a private window, and a survey prompt is not
+ * worth a crash.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -29,7 +32,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/hooks/useToast';
 import SurveyForm, { ANSWERED_EVENT } from '@/pages/Surveys/SurveyForm';
 
-const SNOOZE_KEY = 'survey-snoozed-runs';
+const SNOOZE_KEY = 'survey-snoozed-runs';   // cleared at sign-in/out — see AuthContext
 
 function snoozed() {
   try { return new Set(JSON.parse(localStorage.getItem(SNOOZE_KEY) || '[]')); }
