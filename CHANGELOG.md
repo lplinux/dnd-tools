@@ -7,6 +7,31 @@ Longer write-ups of these entries are in this file's git history.
 
 ## [Unreleased]
 
+### Added
+- **Give homebrew to one character**, from the Homebrew page or their Inventory. Only they see it.
+- **Homebrew in links and search**: `[[spell:Name]]` and `[[creature:Name]]` open the card; campaign search finds homebrew.
+- **Survey results per player**: every answer shows its score next to the comment, and who gave it (unless anonymous).
+- **Players see the World Timeline's revealed events**, in a read-only 🌍 World lane and on shared links.
+
+### Changed
+- **Generating the next session**: in-preparation cards stay in *Before it begins*; ready and on-going move to *The session*; done and skipped stay behind.
+- **Importing a timeline** can go to your DM Private Timeline or be added to the World Timeline.
+- **Export part of a campaign**: the World timeline is its own part under *The world*; DM timelines, Session prep and the backlog moved to *This table*.
+- **Timeline parts bring what they need**: Locations and NPCs always, Players with DM timelines only.
+- **Every timeline event needs a location**: required when adding, editing and importing. Export warns about old ones, and the sidebar marks them.
+- **DM Notes**: *Read more* opens a long note in a pop-up.
+- **Survey *Not now*** lasts until the next sign-in.
+
+### Fixed
+- Sessions: *Still running* shows each thread once, is no longer empty on a newly generated session, and updates as soon as a card changes.
+- Sessions: the sticky headings no longer leave a gap above them.
+- Timeline: hiding or soloing players shrinks it to what is left; Fit follows.
+- Timeline: the DM's own row from Manage Campaigns shows every event.
+- Timeline: an imported event whose people are all missing goes to the DM instead of vanishing.
+- Copy buttons copy over a LAN address (`http://192.168…`).
+- Disabled buttons look disabled (e.g. *Create* under a taken campaign name).
+- A revealed creature no longer shows its DM notes to players.
+
 ---
 
 ## [1.1.0] – 2026-11-08 — Homebrew, the campaign backlog, and the table's own voice

@@ -26,7 +26,7 @@ scope:
       works — but it is a deliberate semver violation and the first thing to drop if a Tailwind
       patch release ever builds oddly.
 - [ ] **Weapon cards have no field for the weapon TYPE** — dagger, greatsword, warhammer. It
-      is written into the abilities text on most cards, and `~/Documents/Leruhy/tidy-weapon-stats`
+      is written into the abilities text on most cards, and a local `tidy-weapon-stats` script
       reports it rather than guessing, because the parenthesised part ("Dagger (Finesse, Light,
       Thrown 20/60 ft.)") mixes the type with its properties.
 - [ ] **Print: cut marks.** The sheet is centred and the backs line up, but you still cut by
@@ -36,9 +36,8 @@ scope:
       help text both claimed content "flows across one or more cards" and spills "to another card"
       when it overflows. No such logic exists in `ItemCardPrint.jsx` — a face that still does not
       fit at the minimum font is clipped by `overflow: hidden`, silently. The false claims are now
-      corrected, and the floor dropped 8px → 6px, which takes the Leruhy set from 30 clipped cards
-      to 4. The remaining four (Crown of the Final Silence, Twin Swords, Spear of the Resonant
-      Soul, Boots of the Veiled Passage) are each ~1.0–1.2× over and still lose their tail.
+      corrected, and the floor dropped 8px → 6px, which takes a real 69-card library from 30 clipped cards
+      to 4. The remaining four are each ~1.0–1.2× over and still lose their tail.
       Building it properly means paginating the abilities HTML across fixed boxes without
       splitting mid-word or orphaning a heading, and numbering the faces "2/2".
 
@@ -62,9 +61,6 @@ Touch input and the two overflowing layouts are **done** — see `TOQA.md`. What
       is not usable. Probably wants a different presentation rather than a responsive fix.
 - [ ] **SplitView** — four iframes at ~195px each on a phone. Arguably should just say
       "desktop only" rather than be fixed.
-- [x] Improve the home to group DM tools on one group and Players tools on another group.
-- [x] Add information about How to use the different sections (llike what to put on Journal, what on Sessions, etc) — the DM Tips page
-
 ---
 
 ## Features — planned, or part-built
@@ -90,9 +86,9 @@ copies would turn one spell used at two tables into two copies that drift apart.
       `validateStats` cleans a stat block — rather than a table per kind.
 - [x] `campaign_homebrew` — which entries a campaign uses, and `is_public` (revealed to players),
       the same gate NPCs have.
-- [ ] Grants — an entry given to a character (a spell into their list, a feat, a gift). Could
-      reuse Evolution's paths, whose **✨ Homebrew** items are free text today and would become
-      links to real entries.
+- [x] Grants — an entry given to a character (`homebrew_grants`). A gifted spell is offered by
+      their sheet's picker rather than written into it. Evolution's **✨ Homebrew** items stay
+      free text, but can now link to the entry with `[[spell:Name]]`.
 - [ ] Version notes per entry ("v2 — damage lowered after session 25"), so players see what changed.
 
 **First slice**
@@ -107,7 +103,7 @@ copies would turn one spell used at two tables into two copies that drift apart.
 - [ ] **Homebrew in every SRD picker**, marked *homebrew*: *(spells done)* spells on the stat sheet, species,
       conditions, damage types, weapon properties. This is what makes it useful during play.
 - [ ] **Start from an official entry**: copy an SRD spell or monster and edit it. *(Spells done. Creatures start from an SRD monster inside the sheet.)*
-- [ ] **Reveal and grant**, per campaign. *(Reveal done; grant to a character still to do.)*
+- [x] **Reveal and grant**, per campaign.
 
 **Later — more kinds**
 - [ ] Subclasses (to allow import from non official)
@@ -117,10 +113,10 @@ copies would turn one spell used at two tables into two copies that drift apart.
 - [ ] House rules — a readable page for the table (crits, resting, flanking…)
 
 **Later — across every kind**
-- [ ] `[[spell:Name]]` cross-links opening a card, like NPCs and places
+- [x] `[[spell:Name]]` cross-links opening a card, like NPCs and places (`creature:` too)
 - [ ] Printable cards for spells and gifts, reusing the item-card print sheet
 - [ ] A balance check against the DMG guidelines (damage by spell level, CR from a stat block)
-- [ ] Included in campaign search
+- [x] Included in campaign search
 - [x] Export / import as a standalone library file. *Decided:* not inside the campaign file — a
       sheet carries spell names only, and a name with no homebrew behind it shows no card.
 
@@ -187,3 +183,12 @@ is rooted at 16px with nothing below 10.4px. What is left of the original survey
       bar hides and reappears. Nothing uses `dvh`. The new full-screen dialogs inherit this.
 
 ---
+
+## Small Fixes:
+- [ ] A folded heading stays folded when changing accounts. It should not (if possible).
+
+---
+
+## Personal Work:
+- [ ] Set new Pins for locations
+- [ ] Build a map with the locations
