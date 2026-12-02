@@ -46,11 +46,11 @@ describe('the key', () => {
   it('combines IP and username, case-insensitively', () => {
     // IP alone locks out a household behind one NAT; username alone lets an
     // attacker lock the owner out. Both, or neither is safe.
-    expect(L.loginKey({ ip: '10.0.0.5' }, 'Pablo')).toBe('10.0.0.5:pablo');
-    expect(L.loginKey({ ip: '10.0.0.5' }, 'PABLO'))
-      .toBe(L.loginKey({ ip: '10.0.0.5' }, 'pablo'));
-    expect(L.loginKey({ ip: '10.0.0.6' }, 'pablo'))
-      .not.toBe(L.loginKey({ ip: '10.0.0.5' }, 'pablo'));
+    expect(L.loginKey({ ip: '10.0.0.5' }, 'Morgan')).toBe('10.0.0.5:morgan');
+    expect(L.loginKey({ ip: '10.0.0.5' }, 'MORGAN'))
+      .toBe(L.loginKey({ ip: '10.0.0.5' }, 'morgan'));
+    expect(L.loginKey({ ip: '10.0.0.6' }, 'morgan'))
+      .not.toBe(L.loginKey({ ip: '10.0.0.5' }, 'morgan'));
   });
 
   it('does not throw on a missing username', () => {

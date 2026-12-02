@@ -108,7 +108,7 @@ describe('a hidden NPC is hidden in SQL', () => {
 });
 
 describe('a hidden LOCATION stays hidden even when the NPC is not', () => {
-  // Revealing Grathul must not reveal the undiscovered place he is in.
+  // Revealing Borgun must not reveal the undiscovered place he is in.
   it('withholds the location NAME from a player', () => {
     expect(source).toMatch(/CASE WHEN l\.is_public THEN l\.name END AS location_name/);
   });
@@ -200,8 +200,8 @@ describe('the schema', () => {
 
 describe('a campaign cannot hold two NPCs with the same name', () => {
   it('uniqueness is case-insensitive, like locations', () => {
-    // The table had UNIQUE (campaign_id, name), which is exact — "Grathul"
-    // and "grathul" could both exist and then resolve unpredictably, because
+    // The table had UNIQUE (campaign_id, name), which is exact — "Borgun"
+    // and "borgun" could both exist and then resolve unpredictably, because
     // every lookup that matters keys on the NAME: the bundle's refs, the
     // cross-connection refs, the [[Name]] index.
     expect(source).toMatch(/CREATE UNIQUE INDEX IF NOT EXISTS campaign_npcs_campaign_name_unique\s*\n?\s*ON campaign_npcs \(campaign_id, LOWER\(name\)\)/);

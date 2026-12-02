@@ -19,6 +19,7 @@ import { Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { invitesApi } from '@/api/invites';
 import { useToast } from '@/hooks/useToast';
+import { copyText } from '@/utils/copyText';
 
 const inputCls = [
   'bg-surface2 border border-border2 text-text px-2 py-1.5 rounded-sm text-sm font-body',
@@ -65,12 +66,9 @@ export default function InvitePanel({ campaignId, players = [] }) {
       // Copy straight away: the DM pressed this button in order to send a
       // link, and the clipboard is allowed here because it is inside the
       // click. Doing it on a later button would need a second gesture.
-      try {
-        await navigator.clipboard.writeText(url);
-        toast('Invite link copied — it works once, for an hour.');
-      } catch {
-        toast('Invite link ready — copy it below.');
-      }
+      toast(await copyText(url)
+        ? 'Invite link copied — it works once, for an hour.'
+        : 'Invite link ready — copy it below.');
       await load();
     } catch (e) {
       toast(e?.message || 'Could not create an invite', 'error');
@@ -130,9 +128,9 @@ export default function InvitePanel({ campaignId, players = [] }) {
           />
           <Button
             variant="default"
-            onClick={() => navigator.clipboard?.writeText(minted.url)
-              .then(() => toast('Copied.'))
-              .catch(() => toast('Select the text and copy it.', 'error'))}
+            onClick={async () => (await copyText(minted.url)
+              ? toast('Copied.')
+              : toast('Select the text and copy it.', 'error'))}
           >
             Copy
           </Button>

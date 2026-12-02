@@ -29,14 +29,14 @@ describe('signing out clears what the sitting left behind', () => {
     // whole bug. It is cleared explicitly.
     expect(auth).toMatch(/PER_SITTING_KEYS/);
     expect(auth).toMatch(/'ic-print-tray'/);
-    const fn = auth.slice(auth.indexOf('async function logout()'), auth.indexOf('async function logout()') + 600);
+    const fn = auth.slice(auth.indexOf('function clearSitting()'), auth.indexOf('function clearSitting()') + 400);
     expect(fn).toMatch(/sessionStorage\.removeItem\(key\)/);
   });
 
   it('and the old localStorage copy goes too', () => {
     // The tray used to live there; a browser not used since the move still
     // has it, and the Item Cards page reads it once to offer a rescue.
-    const fn = auth.slice(auth.indexOf('async function logout()'), auth.indexOf('async function logout()') + 600);
+    const fn = auth.slice(auth.indexOf('function clearSitting()'), auth.indexOf('function clearSitting()') + 400);
     expect(fn).toMatch(/localStorage\.removeItem\(key\)/);
   });
 
@@ -52,9 +52,23 @@ describe('signing out clears what the sitting left behind', () => {
     }
   });
 
+  it('signing out, and signing in, both clear it', () => {
+    // On the way in too: a session that expired never went through logout().
+    const out = auth.slice(auth.indexOf('async function logout()'), auth.indexOf('async function logout()') + 200);
+    const into = auth.slice(auth.indexOf('async function login('), auth.indexOf('async function login(') + 600);
+    expect(out).toMatch(/clearSitting\(\)/);
+    expect(into).toMatch(/clearSitting\(\);\n\s+setUser\(data\.user\)/);
+  });
+
+  it('a survey skipped with "Not now" is back after the next sign-in', () => {
+    const keys = /const PER_SITTING_KEYS = \[([^\]]*)\]/.exec(auth)[1];
+    expect(keys).toContain("'survey-snoozed-runs'");
+    expect(read('components/SurveyBubble.jsx')).toMatch(/const SNOOZE_KEY = 'survey-snoozed-runs'/);
+  });
+
   it('and a private window cannot break signing out', () => {
     // Storage accessors throw when site data is blocked.
-    const fn = auth.slice(auth.indexOf('async function logout()'), auth.indexOf('async function logout()') + 600);
+    const fn = auth.slice(auth.indexOf('function clearSitting()'), auth.indexOf('function clearSitting()') + 400);
     expect(fn).toMatch(/catch \{/);
   });
 });

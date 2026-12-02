@@ -88,6 +88,48 @@ describe('On-Going is a view, not a place', () => {
     expect(view).toMatch(/\) < \(/);
   });
 
+  it('shows a thread once, not once per session it was carried through', () => {
+    /*
+     * Generate next session copies on-going cards forward and leaves the
+     * originals on-going, so the view drops a card that a later session (up
+     * to this one) holds under the same title path. By content, not by a
+     * stored link: the bundle carries no item ids.
+     */
+    expect(view).toMatch(/ONE ROW PER THREAD/);
+    expect(view).toMatch(/\) <= \(/);
+    expect(view).toMatch(/const pathOf = /);
+    // The body is what a DM edits as a thread moves on; it is not matched.
+    expect(view.slice(view.indexOf('const all ='), view.indexOf('const byId'))).not.toMatch(/i\.body/);
+    // An untitled card would match every other untitled card.
+    expect(view).toMatch(/return r\.rows\.filter\(\(i\) => !norm\(i\.title\)/);
+  });
+
+  it('the session being prepared is not emptied by its own copies', () => {
+    /*
+     * Generating it copies every on-going thread into it. When any copy
+     * there superseded, Still running was empty on the newest session —
+     * the one it is for. A copy in the viewed session hides the thread only
+     * once it is done or skipped there.
+     */
+    expect(view).toMatch(/SELECT i\.id, i\.session_id, i\.parent_id, i\.title, i\.state/);
+    expect(view).toMatch(/if \(String\(i\.session_id\) === String\(session\.id\) && i\.state !== 'done' && i\.state !== 'skipped'\) continue;/);
+  });
+
+  it('Still running is re-read after a change in this session, not patched by id', () => {
+    /*
+     * Marking THIS session's copy done retires the earlier session's row —
+     * a different id — so patching the list locally left it showing until
+     * the DM switched sessions and back. The panel asks the server again.
+     */
+    const panel = readFileSync(path.join(root, 'frontend/src/pages/Sessions/SessionsPanel.jsx'), 'utf8');
+    expect(panel).toMatch(/const refreshOngoing = useCallback\(async \(\) => \{/);
+    expect(panel).toMatch(/\? \{ \.\.\.d, ongoing: fresh\.ongoing \?\? \[\] \} : d/);
+    // After a state change, a delete, a move to the backlog, a drag, and a save.
+    expect((panel.match(/refreshOngoing\(\);/g) ?? []).length).toBeGreaterThanOrEqual(5);
+    const setState = panel.slice(panel.indexOf('setState: async (item, state) =>'), panel.indexOf('remove: async (item) =>'));
+    expect(setState).toMatch(/refreshOngoing\(\);/);
+  });
+
   it('names where each thread came from', () => {
     expect(view).toMatch(/s\.session_no, s\.title AS session_title/);
   });
@@ -402,18 +444,31 @@ describe('generating the next session', () => {
     expect(gen).toMatch(/if \(!keep\.has\(i\.id\)\) continue/);
   });
 
-  it('gives a whole tree ONE section, decided by what is live in it', () => {
+  it('gives a whole tree in The session ONE section, decided by what is live in it', () => {
     // Splitting a tree across two sections is the thing this exists to
-    // avoid, so the section cannot be per-card any more.
+    // avoid there, so the section is per-tree for those cards.
     expect(gen).toMatch(/const sectionOfTree = new Map\(\)/);
     expect(gen).toMatch(/if \(CARRY\[i\.state\] === 'beats'\) sectionOfTree\.set\(root, 'beats'\)/);
     expect(gen).toMatch(/sectionOfTree\.get\(rootOf\(i\)\)/);
   });
 
+  it('but carries Before it begins card by card, by its own state', () => {
+    /*
+     * The DM's rule: in preparation stays in Before it begins, ready and
+     * on-going move into The session, done and skipped stay behind — as
+     * parents too, so no ancestor is pulled in and no tree rule applies.
+     */
+    expect(gen).toMatch(/const CARRY = \{ 'ready': 'beats', 'on-going': 'beats', 'in-preparation': 'prep' \}/);
+    expect(gen).toMatch(/if \(i\.section === 'prep'\) continue;   \/\/ card by card: no ancestors/);
+    expect(gen).toMatch(/!carries\(i\) \|\| i\.section === 'prep'\) continue/);
+    expect(gen).toMatch(/const section = i\.section === 'prep'\n\s*\? CARRY\[i\.state\]/);
+  });
+
   it('and a parent is always written before its children', () => {
-    // Every ancestor of a kept card is kept, so the parent id is already
-    // mapped by the time the child is reached — the tree arrives whole.
-    expect(gen).toMatch(/const parent = newIdOf\.get\(i\.parent_id\) \?\? null/);
+    // Parents are visited first, so a parent's copy is already mapped by
+    // the time the child is reached. A card nests under the nearest
+    // carried ancestor in the SAME section, or starts its own tree.
+    expect(gen).toMatch(/newIdOf\.has\(cur\.id\) && sectionOf\.get\(cur\.id\) === section/);
     expect(gen).toMatch(/const visit = \(parentId\) =>/);
   });
 
@@ -922,9 +977,9 @@ describe('the page keeps its place', () => {
 
   it('and the section headings float over their cards', () => {
     // A long section otherwise scrolls past unlabelled.
-    expect(panel).toMatch(/sticky top-0 z-20 -mx-4 px-4/);
+    expect(panel).toMatch(/sticky -top-4 z-20 -mx-4 px-4/);
     // Opaque, and spanning the tab body's own p-4, or cards show through.
-    expect(panel).toMatch(/sticky top-0[^"]*bg-surface/);
+    expect(panel).toMatch(/sticky -top-4[^"]*bg-surface/);
   });
 
   it('and the heading sits UNDER the state menu, not over it', () => {
@@ -932,7 +987,7 @@ describe('the page keeps its place', () => {
     // either would eat the click.
     const card = readFileSync(path.join(root, 'frontend/src/pages/Sessions/ItemCard.jsx'), 'utf8');
     expect(card).toMatch(/z-50/);
-    const z = /sticky top-0 z-(\d+)/.exec(panel);
+    const z = /sticky -top-4 z-(\d+)/.exec(panel);
     expect(Number(z[1])).toBeLessThan(40);
   });
 });

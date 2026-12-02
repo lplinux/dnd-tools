@@ -30,6 +30,7 @@ import { queryTerms } from '@/data/highlight';
 const ICONS = {
   journal: '📖', diary: '📔', 'player-diary': '📔', location: '📍',
   npc: '🧟', event: '📜', character: '🧝', 'dm-note': '📝', item: '🎴',
+  homebrew: '🧪',
 };
 
 /**
@@ -126,7 +127,7 @@ export default function SearchTab({ campaignId }) {
 
         <p className="text-[0.65rem] text-text-muted italic">
           Journal, both diaries, locations, NPCs, timeline, character sheets, your own notes and
-          the items in play. Accents are ignored, and every word has to appear somewhere.
+          the items and homebrew in play. Accents are ignored, and every word has to appear somewhere.
         </p>
 
         {reading ? (

@@ -966,7 +966,7 @@ export function CharTreeTab({ campaignId, fill = false }) {
    * finds Théa.
    *
    * A cross-connection matches on either end, because "show me everything
-   * touching Grathul" is the question being asked.
+   * touching Borgun" is the question being asked.
    */
   const peopleTerms = useMemo(() => queryTerms(peopleFilter), [peopleFilter]);
   const shownPlayers = useMemo(

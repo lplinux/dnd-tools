@@ -12,7 +12,7 @@
  * actually does match.
  *
  * Accent folding matters more than it looks here: these are fantasy notes full
- * of names like Buldamar, Théa, Grathul — and a Spanish-speaking table types
+ * of names like Millbrook, Théa, Borgun — and a Spanish-speaking table types
  * them without the accents about half the time.
  */
 

@@ -12,6 +12,10 @@
  * and nothing else. It exists so the branch is wired for the day NPCs grow a
  * description, and so a DM clicking one gets an answer rather than silence.
  *
+ * A homebrew link — `[[spell:…]]`, `[[creature:…]]` — opens the entry's own
+ * card: the spell card, or the stat block. The link index already carries the
+ * body, filtered for the reader, so there is nothing to fetch.
+ *
  * Placement reuses `placeCard`, which already handles flipping away from the
  * pointer near a viewport edge and is tested without a DOM.
  *
@@ -28,6 +32,9 @@ import { createPortal } from 'react-dom';
 import { Skull, CircleHelp } from 'lucide-react';
 
 import { Button, Markdown } from '@/components/ui';
+import SpellCard from '@/components/SpellCard';
+import StatBlockCard from '@/components/StatBlockCard';
+import { spellFromHomebrew } from '@/data/homebrew';
 import { placeCard } from '@/data/placeCard';
 import { campaignsApi } from '@/api/campaigns';
 
@@ -35,6 +42,9 @@ import { campaignsApi } from '@/api/campaigns';
  * Dead or unknown, beside the name. Mirrors the NPC list's marker, and
  * only ever renders for a DM — `life_state` is withheld from players.
  */
+const ICON = { npc: '🧟', location: '📍', spell: '✨', creature: '🐉' };
+const HOMEBREW = new Set(['spell', 'creature']);
+
 const LIFE = {
   dead:    { label: 'Dead',    Icon: Skull,      cls: 'text-danger' },
   unknown: { label: 'Unknown', Icon: CircleHelp, cls: 'text-text-muted' },
@@ -132,7 +142,7 @@ export default function CrossLinkPopover({ target, at, campaignId, mapPath, onMa
           : { left: -9999, top: -9999 }}
       >
         <div className="flex items-baseline gap-2">
-          <span aria-hidden="true">{target.kind === 'npc' ? '🧟' : '📍'}</span>
+          <span aria-hidden="true">{ICON[target.kind] ?? '📍'}</span>
           <h4 className="font-display text-gold text-base flex-1 min-w-0 truncate">{target.name}</h4>
           {/* Dead, or nobody knows. No gate needed: `life_state` is only
               sent to a DM, so for a player the field is absent and nothing
@@ -159,7 +169,25 @@ export default function CrossLinkPopover({ target, at, campaignId, mapPath, onMa
           </p>
         )}
 
-        {(target.description || target.public_info || target.private_info) ? (
+        {/* Homebrew. The badges say how the reader came to have it: for the
+            DM whether the table can see it, for a player whether it was given
+            to them rather than revealed to everyone. */}
+        {HOMEBREW.has(target.kind) && (
+          <>
+            {(target.is_public === false || target.granted === true) && (
+              <p className="text-[0.7rem] font-display uppercase tracking-wider text-text-muted">
+                Homebrew · {target.granted === true ? 'given to you' : 'hidden from players'}
+              </p>
+            )}
+            <div className="max-h-[26rem] overflow-y-auto text-[0.9rem]">
+              {target.kind === 'spell'
+                ? <SpellCard spell={spellFromHomebrew(target)} />
+                : <StatBlockCard stats={target.data ?? {}} fallbackName={target.name} />}
+            </div>
+          </>
+        )}
+
+        {HOMEBREW.has(target.kind) ? null : (target.description || target.public_info || target.private_info) ? (
           <div className="text-[0.9rem] leading-relaxed text-text-dim max-h-[22rem] overflow-y-auto flex flex-col gap-2">
             {target.description && <Markdown>{target.description}</Markdown>}
             {/* An NPC's fields are different things — who they are, what the

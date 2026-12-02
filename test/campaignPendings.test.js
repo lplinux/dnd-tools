@@ -132,8 +132,8 @@ describe('the backlog in the campaign bundle', () => {
 
   it('is its own part of a partial export', () => {
     expect(PARTS.map((p) => p.id)).toContain('pendings');
-    const b = { campaign: { name: 'x' }, pendings: [{ title: 'Letter for Teudis' }] };
-    expect(selectParts(b, new Set(['pendings'])).pendings).toEqual([{ title: 'Letter for Teudis' }]);
+    const b = { campaign: { name: 'x' }, pendings: [{ title: 'Letter for Corwin' }] };
+    expect(selectParts(b, new Set(['pendings'])).pendings).toEqual([{ title: 'Letter for Corwin' }]);
     expect(selectParts(b, new Set(['sessions'])).pendings).toBeUndefined();
   });
 });

@@ -26,7 +26,7 @@ const TONE = {
 const day = (iso) => (iso ? String(iso).slice(0, 10) : '');
 
 export default function SurveyResults({ data }) {
-  const { questions = [], runs = [], stats = [], comments = [], submitted = [], survey } = data ?? {};
+  const { questions = [], runs = [], stats = [], answers = [], submitted = [], survey } = data ?? {};
 
   // (question, run) -> row, so the table is a lookup rather than a scan.
   const statAt = useMemo(() => {
@@ -35,15 +35,16 @@ export default function SurveyResults({ data }) {
     return m;
   }, [stats]);
 
-  const commentsAt = useMemo(() => {
+  // Every answer, score and comment together, per (question, run).
+  const answersAt = useMemo(() => {
     const m = new Map();
-    for (const c of comments) {
-      const k = `${c.question_id}:${c.run_id}`;
+    for (const a of answers) {
+      const k = `${a.question_id}:${a.run_id}`;
       if (!m.has(k)) m.set(k, []);
-      m.get(k).push(c);
+      m.get(k).push(a);
     }
     return m;
-  }, [comments]);
+  }, [answers]);
 
   const whoAt = useMemo(() => {
     const m = new Map();
@@ -63,7 +64,6 @@ export default function SurveyResults({ data }) {
   }
 
   const scaleQs = questions.filter((q) => q.kind === 'scale');
-  const textQs  = questions.filter((q) => q.kind === 'text');
 
   return (
     <div className="flex flex-col gap-4">
@@ -158,26 +158,45 @@ export default function SurveyResults({ data }) {
         </div>
       )}
 
-      {/* What they actually wrote. Usually where the answer is. */}
+      {/* Each answer: the number AND the words, and whose they were on an
+          attributed survey. The table above is the trend; this is what
+          each player actually said. */}
       {questions.map((q) => {
-        const all = runs.flatMap((r) => (commentsAt.get(`${q.id}:${r.id}`) ?? [])
-          .map((c) => ({ ...c, run: r })));
+        const all = runs.flatMap((r) => (answersAt.get(`${q.id}:${r.id}`) ?? [])
+          .map((a) => ({ ...a, run: r })));
         if (!all.length) return null;
+        const scale = q.kind === 'scale';
         return (
-          <div key={`c-${q.id}`} className="border-t border-border pt-2">
+          <div key={`a-${q.id}`} className="border-t border-border pt-2">
             <p className="font-display uppercase tracking-wider text-[0.7rem] text-gold mb-1">
               {q.prompt}
             </p>
             <ul className="flex flex-col gap-1.5">
-              {all.map((c, i) => (
-                <li key={i} className="text-sm text-text-dim border-l-2 border-border pl-2">
-                  <Markdown>{c.comment}</Markdown>
-                  <span className="text-[0.65rem] text-text-muted">
-                    {c.run.label || day(c.run.opened_at)}
-                    {/* Only on an attributed survey — an anonymous one has
-                        no player on the response to join to. */}
-                    {c.player_name ? ` · ${c.player_name}` : ''}
-                  </span>
+              {all.map((a, i) => (
+                <li key={i} className="text-sm text-text-dim border-l-2 border-border pl-2 flex gap-2.5 items-start">
+                  {scale && (
+                    <span className="shrink-0 min-w-[3.25rem] tabular-nums pt-px">
+                      {a.score == null ? (
+                        <span className="text-text-muted" title="Skipped this one">—</span>
+                      ) : (
+                        <>
+                          <span className={`text-base ${TONE[toneOf(a.score, q)] ?? 'text-text'}`}>{a.score}</span>
+                          <span className="text-[0.65rem] text-text-muted"> /{q.scale_max}</span>
+                        </>
+                      )}
+                    </span>
+                  )}
+                  <div className="flex-1 min-w-0">
+                    {a.comment
+                      ? <Markdown>{a.comment}</Markdown>
+                      : <span className="text-text-muted italic text-[0.8rem]">No comment.</span>}
+                    <span className="text-[0.65rem] text-text-muted">
+                      {a.run.label || day(a.run.opened_at)}
+                      {/* Only on an attributed survey — an anonymous one has
+                          no player on the response to join to. */}
+                      {a.player_name ? ` · ${a.player_name}` : ''}
+                    </span>
+                  </div>
                 </li>
               ))}
             </ul>
@@ -185,8 +204,8 @@ export default function SurveyResults({ data }) {
         );
       })}
 
-      {textQs.length > 0 && !comments.length && (
-        <p className="text-text-muted text-sm italic">No written answers yet.</p>
+      {!answers.length && (
+        <p className="text-text-muted text-sm italic">No answers yet.</p>
       )}
     </div>
   );

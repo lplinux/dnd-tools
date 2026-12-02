@@ -50,6 +50,7 @@ export function activeToken(value, caret) {
  * is consumed rather than doubled.
  */
 export function insertLink(value, caret, name) {
+  // `name` may carry a kind (`spell:Frost Lash`) — written out as typed.
   const token = activeToken(value, caret);
   const text = String(value ?? '');
   const clean = String(name ?? '').trim();
@@ -68,7 +69,9 @@ export function insertLink(value, caret, name) {
  * matches before substring ones, capped so the list stays a glance rather
  * than a scroll.
  */
-export function suggest(query, { locations = [], npcs = [], characters = [] } = {}, limit = 8) {
+export function suggest(query, {
+  locations = [], npcs = [], characters = [], homebrew = [],
+} = {}, limit = 8) {
   const q = String(query ?? '')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 
@@ -79,6 +82,10 @@ export function suggest(query, { locations = [], npcs = [], characters = [] } = 
     // one spells the character's name correctly; it does not become a link,
     // because a character has no page to open.
     ...characters.map((c) => ({ kind: 'character', id: c.id, name: c.name })),
+    // Inserted TYPED, `[[spell:Name]]`, so it still resolves to the spell on
+    // the day a place or an NPC is given the same name.
+    ...homebrew.filter((h) => h.kind === 'spell' || h.kind === 'creature')
+      .map((h) => ({ kind: h.kind, id: h.id, name: h.name, link: `${h.kind}:${h.name}` })),
   ].filter((r) => r.name);
 
   if (!q) return rows.slice(0, limit);

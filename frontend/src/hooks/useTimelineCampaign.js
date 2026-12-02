@@ -26,7 +26,8 @@ import { buildCombinedDb } from '@/pages/Timeline/combined';
 import { downloadBundle } from '@/api/downloadBundle';
 
 const PLAYER_PALETTE = ['#c0392b', '#2980b9', '#27ae60', '#8e44ad', '#e67e22', '#16a085', '#d35400', '#2c3e50', '#7f8c8d', '#f39c12', '#1abc9c', '#e74c3c'];
-const WORLD = '🌍 World Timeline';
+// Found by name — kept in step with WORLD_TIMELINE_NAME in app.js.
+export const WORLD = '🌍 World Timeline';
 
 export function useTimelineCampaign() {
   const { user } = useAuth();
@@ -48,6 +49,9 @@ export function useTimelineCampaign() {
   const [timelineId, setTimelineId] = useState(null);
   const [entries, setEntries] = useState([]);
   const [partyEntries, setPartyEntries] = useState([]); // campaign-wide "Party" events
+  // A player's read-only view of the DM's World Timeline: revealed events only.
+  // The DM has the World Timeline itself, so for them this stays empty.
+  const [worldEntries, setWorldEntries] = useState([]);
 
   // Combined (all-players, read-only) view state
   const [combined, setCombined] = useState(false);
@@ -217,6 +221,7 @@ export function useTimelineCampaign() {
     setMeta((await campaignsApi.getMeta(cid).catch(() => ({}))) || {});
     setPrivLocations((await campaignsApi.listLocations(cid).catch(() => [])) || []);
     setPartyEntries((await timelineApi.partyList(cid).catch(() => [])) || []);
+    setWorldEntries(isDM ? [] : ((await timelineApi.worldList(cid).catch(() => [])) || []));
     const players = (await campaignsApi.listPlayers(cid).catch(() => [])) || [];
 
     if (isDM) {
@@ -233,6 +238,10 @@ export function useTimelineCampaign() {
       setPlayerOptions(opts);
       setPlayerSel('');
       await loadCombined(cid); // default to the combined all-players view
+      // Handed back so a deep link can tell the DM's own player apart: it is not
+      // in listPlayers, and opened as a plain id it would load as a player's
+      // timeline, with none of the NPC or party actors its events are tagged with.
+      return dmId;
     } else {
       const mine = players.find((p) => parseInt(p.user_id) === parseInt(user.id));
       if (!mine) { setStatus('You are not assigned to a player in this campaign. Ask your DM to assign you in Manage Campaigns.'); return; }
@@ -316,8 +325,27 @@ export function useTimelineCampaign() {
         visibleToPlayers: e.visible_to_players !== false,
       }));
     }
+    // The World Timeline's revealed events, in a lane of their own. Read
+    // only: the ids are prefixed so no edit path can mistake one for an
+    // entry of the timeline on screen.
+    if (worldEntries.length) {
+      players.push({ id: 'world', name: '🌍 World', color: '#7fb3d5' });
+      worldEntries.forEach((e) => events.push({
+        id: `world_${e.id}`,
+        title: e.title,
+        description: e.description || '',
+        location: e.location || locations[0] || '',
+        year: e.year,
+        dayOfYear: e.day_of_year,
+        durationDays: e.duration_days || 1,
+        playerIds: ['world'],
+        manualLinks: [],
+        readOnly: true,
+        visibleToPlayers: true,
+      }));
+    }
     return { players, locations, locationOrder: [...locations], events, todayAbs };
-  }, [privPlayers, privLocations, entries, privPlayerId, todayAbs, partyEntries]);
+  }, [privPlayers, privLocations, entries, privPlayerId, todayAbs, partyEntries, worldEntries]);
 
   const db = combined ? combinedDb : perTimelineDb;
 
@@ -343,6 +371,7 @@ export function useTimelineCampaign() {
   }, [timelineId, privPlayerId, calType, campaignId]);
 
   const updateEvent = useCallback(async (id, patch) => {
+    if (String(id).startsWith('world_')) return; // the DM's, read only
     if (String(id).startsWith('party_')) {
       const rid = String(id).slice(6);
       const pe = partyEntries.find((e) => String(e.id) === rid);
@@ -380,6 +409,7 @@ export function useTimelineCampaign() {
   }, [entries, timelineId, partyEntries, campaignId]);
 
   const deleteEvent = useCallback(async (id) => {
+    if (String(id).startsWith('world_')) return; // the DM's, read only
     if (String(id).startsWith('party_')) {
       const rid = String(id).slice(6);
       const pe = partyEntries.find((e) => String(e.id) === rid);
@@ -415,6 +445,7 @@ export function useTimelineCampaign() {
 
   // DM-only: reveal or hide one event from the players.
   const toggleEventVisibility = useCallback(async (eventId, visible) => {
+    if (String(eventId).startsWith('world_')) return; // revealed on the World Timeline itself
     const partyId = String(eventId).startsWith('party_') ? String(eventId).slice(6) : null;
     try {
       if (partyId) {

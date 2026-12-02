@@ -62,6 +62,8 @@ export const campaignsApi = {
   // Locations and NPCs this viewer may resolve in a [[Name]] cross-link.
   // Role-filtered server-side: a player gets public locations and no NPCs.
   listLinkTargets: (cid)        => client.get(`/campaigns/${cid}/link-targets`),
+  /** The DM's own seat in a campaign, created on first ask: `{ player_id }`. */
+  dmSeat:          (cid)        => client.post(`/campaigns/${cid}/dm-player`, {}),
   setLocationImage:   (cid, lid, image_data) => client.put(`/campaigns/${cid}/locations/${lid}/image`, { image_data }),
 
   // ── NPCs ──────────────────────────────────────────────

@@ -2,7 +2,7 @@
  * data/statBlock.test.js
  *
  * The reading card must give the same numbers as the printed stat blocks it
- * was built from. The fixture is four of the Oracle's Chamber stat blocks as
+ * was built from. The fixture is four of the oracle's sanctum stat blocks as
  * stored (DM notes blanked); every expected value below is the PRINTED one.
  */
 import { describe, it, expect } from 'vitest';
@@ -17,8 +17,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const read = (p) => readFileSync(path.resolve(here, p), 'utf8');
 
 describe('the numbers match the printed stat blocks', () => {
-  it('Vhessk: saves, expertise Perception, resistances', () => {
-    const v = statBlockView(FIX.Vhessk);
+  it('Kroth: saves, expertise Perception, resistances', () => {
+    const v = statBlockView(FIX.Kroth);
     expect(v.saves).toEqual(['Con +6', 'Wis +7', 'Cha +5']);
     expect(v.skills).toEqual(['Perception +10']);
     expect(v.tags).toEqual([{ label: 'Damage Resistances', value: 'Cold, Lightning, Thunder' }]);
@@ -26,23 +26,23 @@ describe('the numbers match the printed stat blocks', () => {
     expect([v.ac, v.hp, v.cr]).toEqual(['16', '142', '6']);
   });
 
-  it('Ssharai: DC 12, +4 to hit, Perception +6, Religion +3', () => {
-    const v = statBlockView(FIX.Ssharai);
+  it('Ysolde: DC 12, +4 to hit, Perception +6, Religion +3', () => {
+    const v = statBlockView(FIX.Ysolde);
     expect([v.spellDc, v.spellAtk]).toEqual([12, 4]);
     expect(v.skills).toEqual(['Perception +6', 'Religion +3']);
     expect(v.spells[0]).toMatchObject({ level: 0, slots: null, names: ['Guidance', 'Thaumaturgy'] });
   });
 
-  it('Nerida: DC 15, +7, slots 4/3/3/1, Insight +10', () => {
-    const v = statBlockView(FIX['Nerida Stormtide']);
+  it('Ondine: DC 15, +7, slots 4/3/3/1, Insight +10', () => {
+    const v = statBlockView(FIX['Ondine Brightwater']);
     expect([v.spellDc, v.spellAtk]).toEqual([15, 7]);
     expect(v.spells.filter((r) => r.level > 0).map((r) => r.slots)).toEqual([4, 3, 3, 1]);
     expect(v.skills).toContain('Insight +10');
     expect(v.saves).toEqual(['Wis +7', 'Cha +6']);
   });
 
-  it('Pilika: Performance and Persuasion +10, Dex +6, Cha +7', () => {
-    const v = statBlockView(FIX['Pilika Greenbottle']);
+  it('Tansy: Performance and Persuasion +10, Dex +6, Cha +7', () => {
+    const v = statBlockView(FIX['Tansy Quickfoot']);
     expect(v.skills).toEqual(expect.arrayContaining(['Performance +10', 'Persuasion +10', 'Deception +7']));
     expect(v.saves).toEqual(['Dex +6', 'Cha +7']);
     expect(v.kindLine).toBe('Halfling · Bard — College of Lore · Chaotic Good');
@@ -57,12 +57,12 @@ describe('the numbers match the printed stat blocks', () => {
 
 describe('text boxes become named entries', () => {
   it('reads "Name. Text", with one bracket allowed in the name', () => {
-    const e = entriesOf(FIX.Vhessk.leg_actions);
+    const e = entriesOf(FIX.Kroth.leg_actions);
     expect(e.map((x) => x.name)).toEqual([null, 'Surge', 'Water Jet (Costs 1)', 'Undertow (Costs 2)', 'Call the Deep (Costs 3)']);
   });
 
   it('keeps an indented line as a continuation of the entry above', () => {
-    const e = entriesOf(FIX.Vhessk.actions);
+    const e = entriesOf(FIX.Kroth.actions);
     const i = e.findIndex((x) => x.name === 'Whirlpool (1/Day)');
     expect(e[i + 1]).toMatchObject({ name: null, sub: true });
   });

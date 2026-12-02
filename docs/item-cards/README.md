@@ -124,7 +124,7 @@ A saved card is a **template**. As a DM you can hand one to a character from the
 campaign.
 
 - **Reusable across campaigns, once within each.** The same Sword of Kas card can appear in
-  Leruhy and in another campaign, but not twice in Leruhy. Granting it again there returns a
+  Greyhollow and in another campaign, but not twice in Greyhollow. Granting it again there returns a
   conflict until it is removed.
 - **No quantities.** A granted item is an artifact. Consumables belong in the player's free-text
   *Carried gear* instead.

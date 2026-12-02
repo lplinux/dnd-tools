@@ -549,7 +549,7 @@ cookie-less `curl`.
 
 **Export file names.** Every module's download is named by one helper,
 `api/downloadBundle.js`: `<module>[-<campaign>][-<name>]-<YYYY-MM-DD>.json`, e.g.
-`character-leruhy-teudis-2026-10-02.json`. It also carries the Blob/anchor plumbing that was
+`character-greyhollow-corwin-2026-10-02.json`. It also carries the Blob/anchor plumbing that was
 previously copy-pasted into five hooks, each with its own idea of a filename. The date is local,
 not UTC, so a file saved late in the evening is not dated tomorrow. The module prefix is cosmetic —
 the importer routes on the `type` field inside the bundle, so renaming a file changes nothing.
@@ -600,7 +600,7 @@ they are already entitled to see.
 
 **Matching happens in Node, not SQL.** `ILIKE '%thea%'` does not find *Théa*, and folding accents
 in Postgres needs the `unaccent` extension — a `CREATE EXTENSION` a self-hosted install cannot
-assume it may run. These are campaign notes full of Buldamar, Théa and Grathul, typed without
+assume it may run. These are campaign notes full of Millbrook, Théa and Borgun, typed without
 their accents about half the time, so folding is the feature rather than a nicety. The cost is
 reading the rows; `SEARCH_ROW_CAP` and `SEARCH_GROUP_CAP` bound it, and a query under two
 characters is refused before anything is read.

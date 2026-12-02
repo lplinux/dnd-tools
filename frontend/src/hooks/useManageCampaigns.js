@@ -24,7 +24,7 @@ const sameCampaignName = (a, b) =>
   String(a ?? '').trim().toLowerCase() === String(b ?? '').trim().toLowerCase();
 
 /**
- * "Leruhy" → "Leruhy (2)", the first free one among these campaigns. The
+ * "Greyhollow" → "Greyhollow (2)", the first free one among these campaigns. The
  * server does the same with the last word, and its answer wins when the two
  * disagree — this one is only the name the dialog opens with.
  */
@@ -201,6 +201,25 @@ export function useManageCampaigns() {
   }, [toast]);
 
   /*
+   * The same trap for a different reason: an import refuses a file with any
+   * timeline event that has no location (it would never be drawn), and
+   * events saved before that rule may have none. Said at export, naming
+   * them, so they are fixed on the Timeline while the campaign is still
+   * here — not found out at restore. The file is still saved.
+   */
+  const warnIfLocationless = useCallback((data) => {
+    const missing = [
+      ...(data?.dm_timelines ?? []).flatMap((t) => t.entries ?? []),
+      ...(data?.players ?? []).flatMap((p) => (p.timelines ?? []).flatMap((t) => t.entries ?? [])),
+      ...(data?.party_events ?? []),
+    ].filter((e) => !String(e?.location ?? '').trim()).map((e) => `"${e.title}"`);
+    if (!missing.length) return;
+    toast(`Saved — but ${missing.length} timeline event${missing.length === 1 ? ' has' : 's have'} no location `
+      + `(${missing.slice(0, 5).join(', ')}${missing.length > 5 ? '…' : ''}), and the file will not import until `
+      + 'each has one. Set them on the Timeline and export again.', 'error');
+  }, [toast]);
+
+  /*
    * With no `parts`, the whole campaign — the backup, unchanged. With them,
    * part of it, saved under its own filename prefix so a folder of exports
    * says which files are whole: `campaign-…` versus `campaign-part-…`.
@@ -211,8 +230,9 @@ export function useManageCampaigns() {
     warnIfOversize(downloadBundle(data, {
       module: parts?.length ? 'campaign-part' : 'campaign', name: currentCampaign?.name,
     }));
+    warnIfLocationless(data);
     return data;
-  }, [currentId, currentCampaign, warnIfOversize]);
+  }, [currentId, currentCampaign, warnIfOversize, warnIfLocationless]);
 
   // Same export, by explicit id, for a campaign in the trash. `exportCampaign`
   // above can only ever reach `currentId`, which comes from the live list — so
@@ -221,7 +241,8 @@ export function useManageCampaigns() {
   const exportTrashed = useCallback(async (id, name) => {
     const data = await campaignsApi.exportCampaign(id);
     warnIfOversize(downloadBundle(data, { module: 'campaign', name }));
-  }, [warnIfOversize]);
+    warnIfLocationless(data);
+  }, [warnIfOversize, warnIfLocationless]);
 
   // Central importer: sniff `bundle.type` and route. `campaign` restores a NEW
   // campaign (unchanged path); the others merge into the SELECTED campaign — and
@@ -410,7 +431,8 @@ export function useManageCampaigns() {
     try {
       const r = await timelineApi.importInto(currentId, { player_id: playerId, timeline_name: name, events: bundle.events || [] });
       await reload();
-      toast(`Timeline imported — ${r.imported} event${r.imported === 1 ? '' : 's'}.`);
+      const events = `${r.imported} event${r.imported === 1 ? '' : 's'}`;
+      toast(r.appended ? `Added ${events} to the World Timeline.` : `Timeline imported — ${events}.`);
     } catch (e) { toast(e.message, 'error'); }
   }, [currentId, reload, toast]);
 

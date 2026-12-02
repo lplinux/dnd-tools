@@ -18,40 +18,44 @@ const { PARTS, resolveParts, selectParts } = require('../lib/campaignParts.js');
 
 const bundle = () => ({
   version: 10, exported_at: '2026-10-23T00:00:00Z', type: 'campaign',
-  campaign: { name: 'Leruhy', calendar_type: 'harptos', today_marker: 545000 },
-  item_cards: [{ name: 'Sunlight Mirror' }],
-  locations: [{ _ref: 'Buldamar', name: 'Buldamar' }],
-  npcs: [{ name: 'Grathul', current_location_ref: 'Buldamar', sheet: { ac: '17' } }],
+  campaign: { name: 'Greyhollow', calendar_type: 'harptos', today_marker: 545000 },
+  item_cards: [{ name: 'Moonglass Lens' }],
+  locations: [{ _ref: 'Millbrook', name: 'Millbrook' }],
+  npcs: [{ name: 'Borgun', current_location_ref: 'Millbrook', sheet: { ac: '17' } }],
   journey_maps: [{
-    name: 'Eltahbar', scope_location_ref: 'Buldamar',
-    locations: [{ _ref: 'p1', name: 'Gate', campaign_location_ref: 'Buldamar' }],
+    name: 'Duskvale', scope_location_ref: 'Millbrook',
+    locations: [{ _ref: 'p1', name: 'Gate', campaign_location_ref: 'Millbrook' }],
   }],
-  dm_timelines: [{ name: 'World', entries: [{ title: 'Siege',
-    player_id_refs: ['dm_self', 'npc_Grathul', 'cp_Ailysse', 'rel_Ailysse:r1'] }] }],
+  dm_timelines: [
+    { name: 'Plots', entries: [{ title: 'Siege',
+      player_id_refs: ['dm_self', 'npc_Borgun', 'cp_Mirelle', 'rel_Mirelle:r1'] }] },
+    { name: '🌍 World Timeline', entries: [{ title: 'The comet',
+      player_id_refs: ['dm_self', 'npc_Borgun', 'cp_Mirelle', 'rel_Mirelle:r1'] }] },
+  ],
   sessions: [{ session_no: 26, title: 'Hammer' }],
-  party_events: [{ title: 'Left Buldamar' }],
+  party_events: [{ title: 'Left Millbrook' }],
   campaign_diary: [{ title: 'Session 25' }],
   players: [{
-    player_name: 'Ailysse', username: 'pat',
-    character: { name: 'Ailysse', story: 'Exiled' }, stats_json: { ac: '15' },
+    player_name: 'Mirelle', username: 'pat',
+    character: { name: 'Mirelle', story: 'Exiled' }, stats_json: { ac: '15' },
     dm_notes: [{ content: 'secret' }],
     relationships: [{ _ref: 'r1', name: 'Mother' }],
     timelines: [{ name: 'Mine', entries: [{ title: 'Born',
-      player_id_refs: ['self_Ailysse', 'npc_Grathul', 'rel_Ailysse:r1'] }] }],
+      player_id_refs: ['self_Mirelle', 'npc_Borgun', 'rel_Mirelle:r1'] }] }],
     diary: [{ title: 'Day one' }],
-    inventory: [{ name: 'Sunlight Mirror', card_ref: 0 }],
+    inventory: [{ name: 'Moonglass Lens', card_ref: 0 }],
   }],
   cross_connections: [
-    { from_type: 'npc', from_ref: 'Grathul', to_type: 'npc', to_ref: 'Silent One', label: 'answers to' },
-    { from_type: 'npc', from_ref: 'Grathul', to_type: 'player', to_ref: 'Ailysse', label: 'owes' },
-    { from_type: 'relationship', from_ref: 'Ailysse:r1', to_type: 'npc', to_ref: 'Grathul', label: 'knows' },
+    { from_type: 'npc', from_ref: 'Borgun', to_type: 'npc', to_ref: 'Silent One', label: 'answers to' },
+    { from_type: 'npc', from_ref: 'Borgun', to_type: 'player', to_ref: 'Mirelle', label: 'owes' },
+    { from_type: 'relationship', from_ref: 'Mirelle:r1', to_type: 'npc', to_ref: 'Borgun', label: 'knows' },
   ],
-  campaign_journal: [{ title: 'Rumour', player_ref: 'Ailysse', location_ref: 'Buldamar', author_username: 'pat' }],
+  campaign_journal: [{ title: 'Rumour', player_ref: 'Mirelle', location_ref: 'Millbrook', author_username: 'pat' }],
   surveys: [{
     title: 'How is it going?', anonymous: false,
     questions: [{ prompt: 'Fun?', kind: 'scale' }],
-    runs: [{ label: 'After 25', submitted: ['Ailysse'],
-      responses: [{ player_ref: 'Ailysse', answers: [{ q: 0, score: 8 }] }] }],
+    runs: [{ label: 'After 25', submitted: ['Mirelle'],
+      responses: [{ player_ref: 'Mirelle', answers: [{ q: 0, score: 8 }] }] }],
   }],
 });
 
@@ -106,7 +110,7 @@ describe('what a partial file contains', () => {
   it('only the sections asked for, plus the campaign it is built from', () => {
     const out = pick('npcs');
     expect(out.npcs).toHaveLength(1);
-    expect(out.campaign.name).toBe('Leruhy');
+    expect(out.campaign.name).toBe('Greyhollow');
     for (const k of ['locations', 'players', 'surveys', 'campaign_journal', 'item_cards']) {
       expect(out, k).not.toHaveProperty(k);
     }
@@ -134,7 +138,7 @@ describe('a reference to something left behind', () => {
     // So importing NPCs into a campaign with the same world puts them back
     // where they were. A first draft stripped this; it would have broken
     // exactly that merge.
-    expect(pick('npcs').npcs[0].current_location_ref).toBe('Buldamar');
+    expect(pick('npcs').npcs[0].current_location_ref).toBe('Millbrook');
   });
 
   it('and keeps its stat block, which is part of the NPC', () => {
@@ -143,42 +147,47 @@ describe('a reference to something left behind', () => {
 
   it('a map keeps its links to campaign locations, by name', () => {
     const m = pick('journey_maps').journey_maps[0];
-    expect(m.scope_location_ref).toBe('Buldamar');
-    expect(m.locations[0].campaign_location_ref).toBe('Buldamar');
+    expect(m.scope_location_ref).toBe('Millbrook');
+    expect(m.locations[0].campaign_location_ref).toBe('Millbrook');
   });
 
   it('timeline actors: people go, NPCs stay', () => {
-    // The import stored an unresolved token RAW — `npc_Grathul` where an
+    // The import stored an unresolved token RAW — `npc_Borgun` where an
     // id belongs — which is fixed in app.js; an NPC that does not resolve
     // is now dropped there. A player is never named by a file without them.
-    const e = pick('dm_timelines').dm_timelines[0].entries[0];
-    expect(e.player_id_refs).toEqual(['dm_self', 'npc_Grathul']);
-    const all = pick('dm_timelines', 'players', 'relationships').dm_timelines[0].entries[0];
+    // The World timeline travels without the table: its people go.
+    const e = pick('world_timeline').dm_timelines[0].entries[0];
+    expect(e.player_id_refs).toEqual(['dm_self', 'npc_Borgun']);
+    // The DM timelines bring the players with them; a relationship still
+    // needs its own part.
+    const dm = pick('dm_timelines').dm_timelines[0].entries[0];
+    expect(dm.player_id_refs).toEqual(['dm_self', 'npc_Borgun', 'cp_Mirelle']);
+    const all = pick('dm_timelines', 'relationships').dm_timelines[0].entries[0];
     expect(all.player_id_refs).toHaveLength(4);
   });
 
   it('a journal entry forgets who wrote it, but not where', () => {
     const e = pick('campaign_journal').campaign_journal[0];
-    expect(e).toMatchObject({ player_ref: null, author_username: null, location_ref: 'Buldamar' });
+    expect(e).toMatchObject({ player_ref: null, author_username: null, location_ref: 'Millbrook' });
     const withPlayers = pick('campaign_journal', 'players').campaign_journal[0];
-    expect(withPlayers).toMatchObject({ player_ref: 'Ailysse', author_username: 'pat' });
+    expect(withPlayers).toMatchObject({ player_ref: 'Mirelle', author_username: 'pat' });
   });
 
   it('an inventory item loses a card POSITION that is not in the file', () => {
     // `card_ref` is an index into this file's item_cards, not a name.
-    expect(pick('inventory').players[0].inventory[0]).toMatchObject({ name: 'Sunlight Mirror', card_ref: null });
+    expect(pick('inventory').players[0].inventory[0]).toMatchObject({ name: 'Moonglass Lens', card_ref: null });
     expect(pick('inventory', 'item_cards').players[0].inventory[0].card_ref).toBe(0);
   });
 
   it('no player name appears anywhere in a file without players', () => {
     /*
      * The blunt check, across every section at once: a world exported for
-     * a new table carries none of the old table's names. "Ailysse" is a
+     * a new table carries none of the old table's names. "Mirelle" is a
      * player AND her character in the fixture; "pat" is her account.
      */
-    const world = pick('locations', 'npcs', 'journey_maps', 'item_cards', 'dm_timelines',
+    const world = pick('locations', 'npcs', 'journey_maps', 'item_cards', 'world_timeline',
       'sessions', 'survey_results', 'connections', 'campaign_journal', 'party_events');
-    expect(JSON.stringify(world)).not.toMatch(/Ailysse|"pat"/);
+    expect(JSON.stringify(world)).not.toMatch(/Mirelle|"pat"/);
   });
 });
 
@@ -206,7 +215,7 @@ describe('the character tree keeps only edges whose both ends travel', () => {
 
 describe('a player without some of what they carry', () => {
   it('a seat alone is a name and an account', () => {
-    expect(pick('players').players[0]).toEqual({ player_name: 'Ailysse', username: 'pat' });
+    expect(pick('players').players[0]).toEqual({ player_name: 'Mirelle', username: 'pat' });
   });
 
   it('sheets without diaries, for a new campaign with the same table', () => {
@@ -219,7 +228,7 @@ describe('a player without some of what they carry', () => {
 
   it("a player's own timeline drops relationships that stayed home, keeps NPCs", () => {
     const e = pick('player_timelines').players[0].timelines[0].entries[0];
-    expect(e.player_id_refs).toEqual(['self_Ailysse', 'npc_Grathul']);
+    expect(e.player_id_refs).toEqual(['self_Mirelle', 'npc_Borgun']);
   });
 });
 
@@ -243,8 +252,8 @@ describe('surveys, split', () => {
 
   it('and do, when the players travel too', () => {
     const r = pick('survey_results', 'players').surveys[0].runs[0];
-    expect(r.submitted).toEqual(['Ailysse']);
-    expect(r.responses[0].player_ref).toBe('Ailysse');
+    expect(r.submitted).toEqual(['Mirelle']);
+    expect(r.responses[0].player_ref).toBe('Mirelle');
   });
 });
 
@@ -293,5 +302,69 @@ describe('the module ships', () => {
     const app = readFileSync(path.join(root, 'app.js'), 'utf8');
     expect(app).toMatch(/require\('\.\/lib\/campaignParts'\)/);
     expect(docker).toMatch(/^COPY lib\/ \.\/lib\/$/m);
+  });
+});
+
+describe('what belongs to the world, and what to this run', () => {
+  /*
+   * The World Timeline is the world's own history and travels with the
+   * world; everything the DM prepared for THIS run — their other timelines,
+   * the session prep, the backlog — belongs to the table that was going to
+   * play it, not to a new edition.
+   */
+  const groupOf = (id) => PARTS.find((p) => p.id === id)?.group;
+
+  it.each([['world_timeline', 'world'], ['dm_timelines', 'table'], ['sessions', 'table'], ['pendings', 'table']])(
+    '%s is in "%s"', (id, group) => expect(groupOf(id)).toBe(group));
+
+  it('the World timeline part carries only the World Timeline', () => {
+    expect(pick('world_timeline').dm_timelines.map((t) => t.name)).toEqual(['🌍 World Timeline']);
+  });
+
+  it('the DM timelines part carries everything but the World Timeline', () => {
+    expect(pick('dm_timelines').dm_timelines.map((t) => t.name)).toEqual(['Plots']);
+  });
+
+  it('both together carry both, and a full export loses neither', () => {
+    expect(pick('dm_timelines', 'world_timeline').dm_timelines).toHaveLength(2);
+    expect(selectParts(bundle(), resolveParts(null).parts).dm_timelines).toHaveLength(2);
+  });
+
+  it('neither part means no DM timelines key at all', () => {
+    expect(pick('npcs')).not.toHaveProperty('dm_timelines');
+  });
+});
+
+describe('timelines bring their people — the World timeline only its NPCs', () => {
+  /*
+   * An event is drawn by its people. One whose actors were all left behind
+   * arrives with nobody on it (the import gives it to the DM, so it is at
+   * least drawn). NPCs are world names and always come; players come only
+   * with the DM's own timelines — the World timeline is for a new table.
+   */
+  it('DM timelines bring NPCs and Players', () => {
+    const r = resolveParts(['dm_timelines']);
+    for (const dep of ['locations', 'npcs', 'players']) expect(r.parts.has(dep), dep).toBe(true);
+  });
+
+  it('the World timeline brings NPCs, and never Players', () => {
+    const r = resolveParts(['world_timeline']);
+    expect(r.parts.has('npcs')).toBe(true);
+    expect(r.parts.has('players')).toBe(false);
+  });
+
+  it('"The world only" stays free of players', () => {
+    const world = PARTS.filter((p) => p.group === 'world').map((p) => p.id);
+    expect(resolveParts(world).parts.has('players')).toBe(false);
+  });
+});
+
+describe('timelines need their places', () => {
+  // The Timeline draws one column per campaign location; an event whose place
+  // is not one of them is not drawn at all (TimelineCanvas skips it).
+  it.each(['dm_timelines', 'world_timeline', 'player_timelines', 'party_events'])('%s brings Locations', (id) => {
+    const r = resolveParts([id]);
+    expect(r.parts.has('locations')).toBe(true);
+    expect(r.added).toContain('locations');
   });
 });

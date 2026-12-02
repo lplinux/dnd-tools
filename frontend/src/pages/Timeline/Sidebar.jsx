@@ -69,7 +69,9 @@ function NewEventForm({ tl }) {
 
   function submit() {
     if (!title.trim()) { window.alert('Enter a title.'); return; }
-    if (!party && !location) { window.alert('Select a location.'); return; }
+    // Party events too: every event is drawn in its location's column, so
+    // one without a place was saved and never shown.
+    if (!location) { window.alert('Select a location.'); return; }
     if (!party && !playerIds.length) { window.alert('Select at least one player.'); return; }
     if (!year) { window.alert('Enter a year.'); return; }
     addEvent({ title: title.trim(), location, year: +year, midx, day: +day, description: description.trim(), durRaw, playerIds, party });
@@ -132,6 +134,9 @@ function NewEventForm({ tl }) {
     </>
   );
 }
+
+/** True for an event with no place — not drawn, since columns are locations. */
+const noLoc = (ev) => !String(ev?.location ?? '').trim();
 
 export default function Sidebar({ tl, onOpenModal, onScrollToEvent, hideProfileBar = false, readOnlyActors = false, readOnlyToday = false }) {
   const { db, calType, profiles, activeId, ui, toggleSection, sortedPlayers, sortedEvents, displayedLocs } = tl;
@@ -228,7 +233,14 @@ export default function Sidebar({ tl, onOpenModal, onScrollToEvent, hideProfileB
               // carry no visibility field at all, and testing it there would grey
               // out every row in a timeline that has no players to hide from.
               <div key={ev.id} className={`ev-li${tl.toggleEventVisibility && !ev.visibleToPlayers ? ' item-hidden' : ''}`}>
-                <div className="ev-li-body" onClick={() => onScrollToEvent?.(ev.id)}>
+                {/* An event with no location has no column, so it is not on the
+                    canvas to scroll to. Its row opens the editor instead, which
+                    will not save until a location is picked — the one place
+                    such an event, saved before locations were required, can
+                    be found and fixed. */}
+                <div className="ev-li-body" onClick={() => (noLoc(ev) && !ev.readOnly
+                  ? onOpenModal('edit-event', ev)
+                  : onScrollToEvent?.(ev.id))}>
                   <div className="ev-li-date">
                     {formatDate(ev.year, ev.dayOfYear, calType)}
                     {ev.durationDays > 1 && <span style={{ color: 'var(--gold-dim)', fontSize: '.68rem', marginLeft: 4 }}>{formatDuration(ev.durationDays)}</span>}
@@ -236,7 +248,9 @@ export default function Sidebar({ tl, onOpenModal, onScrollToEvent, hideProfileB
                   <div className="ev-li-title">{ev.title}</div>
                   <div className="ev-li-meta">
                     {pls.map((p) => <span key={p.id} style={{ width: 7, height: 7, borderRadius: '50%', background: p.color, display: 'inline-block', flexShrink: 0 }} />)}
-                    <span>📍 {ev.location}</span>
+                    {noLoc(ev)
+                      ? <span style={{ color: 'var(--danger, #d49f9f)' }} title="Not drawn on the timeline until it has a location">📍 no location — set one</span>
+                      : <span>📍 {ev.location}</span>}
                   </div>
                 </div>
                 {/* DM-only reveal control. New DM-authored events start hidden,

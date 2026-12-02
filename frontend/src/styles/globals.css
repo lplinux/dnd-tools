@@ -149,6 +149,21 @@ body {
     @apply hdr-btn border-danger hover:bg-danger;
   }
 
+  /*
+   * Disabled, for all three. Without this a disabled button looked exactly
+   * like a live one — and still lit up on hover — so "Create" under a taken
+   * name read as clickable and simply did nothing. The hover colours are
+   * pinned back to the resting ones so nothing invites the click.
+   */
+  .hdr-btn:disabled,
+  .hdr-btn-accent:disabled,
+  .hdr-btn-danger:disabled {
+    @apply opacity-40 cursor-not-allowed;
+  }
+  .hdr-btn:disabled:hover        { @apply bg-surface2; }
+  .hdr-btn-accent:disabled:hover { @apply bg-[var(--gold-dim)] text-text; }
+  .hdr-btn-danger:disabled:hover { @apply bg-surface2; }
+
   /* Header select */
   .hdr-sel {
     @apply px-2 py-1 rounded-sm text-text font-body text-sm

@@ -11,6 +11,8 @@
  *   [[location:Waterdeep]]     forced to a kind, for when a place and a person
  *   [[npc:Waterdeep]]          share a name
  *   [[Waterdeep|the city]]     different display text
+ *   [[spell:Frost Lash]]    a homebrew entry this campaign uses — `spell:`
+ *   [[creature:Ash Wight]]     and `creature:` name the kind, as for NPCs
  *
  * A name that does not resolve is not an error. It renders as plain text, and
  * that is also what a player sees for a location their DM has hidden or for
@@ -27,7 +29,13 @@ export function fold(v) {
     .toLowerCase();
 }
 
-const KINDS = { location: 'location', loc: 'location', place: 'location', npc: 'npc' };
+const KINDS = {
+  location: 'location', loc: 'location', place: 'location', npc: 'npc',
+  spell: 'spell', creature: 'creature',
+};
+
+/** The homebrew kinds a link can name. Mirrors the server's HOMEBREW_KINDS. */
+export const HOMEBREW_LINK_KINDS = ['spell', 'creature'];
 
 /**
  * Split the inside of a `[[…]]` into its three parts.
@@ -69,7 +77,7 @@ export function parseToken(inner) {
  * no page to open, so `[[Thalia]]` renders as plain text like any other
  * unresolved name. Adding them here is all it would take if that changes.
  */
-export function buildIndex({ locations = [], npcs = [] } = {}) {
+export function buildIndex({ locations = [], npcs = [], homebrew = [] } = {}) {
   const index = new Map();
   const put = (kind, row) => {
     const key = fold(row?.name);
@@ -83,6 +91,11 @@ export function buildIndex({ locations = [], npcs = [] } = {}) {
   // own typed key, so `[[npc:Name]]` reaches the other one.
   for (const l of locations) put('location', l);
   for (const n of npcs) put('npc', n);
+  // Homebrew last, so a bare `[[Name]]` only reaches it when no place or
+  // person has the name. The autocomplete always writes the typed form.
+  for (const h of homebrew) {
+    if (HOMEBREW_LINK_KINDS.includes(h?.kind)) put(h.kind, h);
+  }
   return index;
 }
 

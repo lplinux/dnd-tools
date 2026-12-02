@@ -4,6 +4,7 @@
  * Campaign-mode selector bar: campaign → player/view → named timeline, plus
  * new/delete timeline. Shown only in campaign mode.
  */
+import { copyText } from '@/utils/copyText';
 
 export default function PrivSelBar({ tl }) {
   const groups = [];
@@ -68,8 +69,8 @@ export default function PrivSelBar({ tl }) {
               ? 'this timeline only'
               : 'the whole campaign (every player’s timeline)';
             const msg = `Public link copied — shows ${what}:\n${share.url}`;
-            try { await navigator.clipboard.writeText(share.url); window.alert(msg); }
-            catch { window.prompt(`Public link — shows ${what}:`, share.url); }
+            if (await copyText(share.url)) window.alert(msg);
+            else window.prompt(`Public link — shows ${what}:`, share.url);
           }}
         >
           🔗 Share {tl.combined || !tl.timelineId ? 'campaign' : 'timeline'}

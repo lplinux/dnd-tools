@@ -213,8 +213,17 @@ function ViewEventModal({ open, ev, onClose, onOpen, tl }) {
         )}
       </div>
       <div className="flex justify-end gap-2 mt-4">
-        <Button variant="danger" onClick={() => { tl.deleteEvent(ev.id); onClose(); }}>Delete</Button>
-        <Button variant="ghost" onClick={() => onOpen('edit-event', ev)}>Edit</Button>
+        {/* A World Timeline event is the DM's, shown here read only. */}
+        {ev.readOnly ? (
+          <span className="mr-auto self-center text-[0.75rem] text-text-muted italic">
+            From the DM’s World Timeline
+          </span>
+        ) : (
+          <>
+            <Button variant="danger" onClick={() => { tl.deleteEvent(ev.id); onClose(); }}>Delete</Button>
+            <Button variant="ghost" onClick={() => onOpen('edit-event', ev)}>Edit</Button>
+          </>
+        )}
         <Button variant="accent" onClick={onClose}>Close</Button>
       </div>
     </Modal>
@@ -256,6 +265,10 @@ function EditEventModal({ open, ev, onClose, tl }) {
   const otherEvents = sortedEvents.filter((e) => e.id !== ev.id && (formatDate(e.year, e.dayOfYear, calType) + e.title).toLowerCase().includes(linkQuery.toLowerCase()));
 
   function save() {
+    // Required, like on the Add form: an event without a place has no column
+    // and is not drawn. One saved before this rule opens with no location
+    // picked, rather than the select silently showing the first one.
+    if (!sortedLocs.includes(form.location)) { window.alert('Select a location.'); return; }
     tl.updateEvent(ev.id, {
       title: form.title.trim() || ev.title,
       playerIds: form.playerIds.length ? form.playerIds : ev.playerIds,
@@ -278,7 +291,9 @@ function EditEventModal({ open, ev, onClose, tl }) {
       <div className="flex flex-col gap-3">
         <div><label className={FIELD_LABEL}>Title</label><input className={FIELD_INPUT} value={form.title} onChange={(e) => set({ title: e.target.value })} /></div>
         <div><label className={FIELD_LABEL}>Location</label>
-          <select className={FIELD_INPUT} value={form.location} onChange={(e) => set({ location: e.target.value })}>
+          <select className={FIELD_INPUT} value={sortedLocs.includes(form.location) ? form.location : ''}
+            onChange={(e) => set({ location: e.target.value })}>
+            {!sortedLocs.includes(form.location) && <option value="">— select —</option>}
             {sortedLocs.map((l) => <option key={l} value={l}>{l}</option>)}
           </select>
         </div>

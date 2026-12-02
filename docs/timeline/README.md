@@ -32,6 +32,10 @@ A server-backed timeline tool for D&D campaigns. Tracks events for multiple play
   it. Hidden events are filtered out server-side, so they never reach a player's browser or the
   public link. An event a *player* writes on their own timeline starts visible — hiding it from
   them would make no sense
+- **The World Timeline, for the players** — what you reveal on your 🌍 World Timeline shows to
+  every player in a read-only **🌍 World** lane beside their own events, on the campaign link,
+  and on a link to the World Timeline itself. A link to one *player's* timeline does not carry it.
+  Your 🔒 private DM timelines are never shown to anyone, even an event marked 👁 there
 - **Public share link** — 🔗 Share copies a read-only link. In the combined view it shares the
   **whole campaign**; with a single timeline selected it shares **only that timeline** (a separate
   token that excludes other players' timelines and campaign-wide party events). The confirmation
@@ -150,14 +154,14 @@ export contains only the events they can see — never one the DM has kept hidde
 ```json
 {
   "version": 2, "type": "timeline",
-  "timeline": { "name": "Aldric's Journal" },
+  "timeline": { "name": "Osric's Journal" },
   "calendar_type": "harptos",
   "events": [
     {
       "title": "Yawning Portal Brawl", "description": "…", "location": "Waterdeep",
       "year": 1492, "day_of_year": 8, "duration_days": 1, "is_party": false,
       "visible_to_players": true,
-      "actors": [ { "name": "Aldric", "kind": "player" }, { "name": "Volo", "kind": "npc" } ]
+      "actors": [ { "name": "Osric", "kind": "player" }, { "name": "Volo", "kind": "npc" } ]
     }
   ]
 }
@@ -166,9 +170,21 @@ export contains only the events they can see — never one the DM has kept hidde
 ### Import a timeline
 
 Import is done from **Manage Campaigns → ⬆ Import** (the single import hub). Select the target campaign,
-drop the timeline file, and choose the **target player** + a timeline name. Events are appended under a
-new timeline for that player; actors are matched to the campaign's players / NPCs / relationships by
-name (unmatched actors are dropped), and any missing location is created.
+drop the timeline file, and choose where it goes + a timeline name:
+
+- **🔒 DM Private Timeline** — a new timeline on your side, hidden from the players (the default);
+- **🌍 World Timeline** — the events are **added to your World Timeline**, beside the ones already
+  there, rather than making a second one (the default when the file is a World Timeline);
+- **a player** — a new timeline for that player.
+
+Actors are matched to the campaign's players / NPCs / relationships by name (unmatched actors are
+dropped), and any missing location is created.
+
+**Every event needs a `location`.** A file with any event that has none is refused whole, naming
+the events, and nothing is imported — such an event has no column and would never be drawn. The same
+goes for a campaign file: its DM timelines, player timelines and party events are all checked. Events
+saved before locations were required show **📍 no location — set one** in the sidebar's Events list;
+click one to pick a location. Exporting a campaign that still has some warns you, by name.
 
 > The legacy per-timeline JSON format below is still accepted by older paths but is superseded by the
 > `type:'timeline'` bundle above.
@@ -184,7 +200,7 @@ name (unmatched actors are dropped), and any missing location is created.
   },
   "db": {
     "players": [
-      { "id": "p1", "name": "Aldric",  "color": "#c0392b" },
+      { "id": "p1", "name": "Osric",  "color": "#c0392b" },
       { "id": "p2", "name": "Miriel",  "color": "#2980b9" },
       { "id": "p3", "name": "Zora",    "color": "#27ae60" }
     ],
@@ -255,8 +271,8 @@ A flat array of location name strings. Each name must match a location that exis
 | `id` | string | No | Arbitrary identifier; used only for `manualLinks` cross-references within the file |
 | `title` | string | Yes | Event title; defaults to `"(untitled)"` if blank |
 | `description` | string | No | Free-text body of the event |
-| `location` | string | No | Must match a value in `db.locations[]` (case-insensitive); `null` for locationless events |
-| `playerIds` | string[] | Yes | **Public/legacy exports:** references one or more `db.players[].id` values. **Private-mode exports:** contains player **names** directly (e.g. `["Aldric", "👤 Miriel"]`). The importer handles both formats — it tries name lookup first, then falls back to ID-based lookup for legacy files |
+| `location` | string | **Yes** | Must match a value in `db.locations[]` (case-insensitive). An event without one is not drawn, and the current importers refuse it |
+| `playerIds` | string[] | Yes | **Public/legacy exports:** references one or more `db.players[].id` values. **Private-mode exports:** contains player **names** directly (e.g. `["Osric", "👤 Miriel"]`). The importer handles both formats — it tries name lookup first, then falls back to ID-based lookup for legacy files |
 | `year` | integer | Yes | In-game year (e.g. `1492`) |
 | `dayOfYear` | integer | Yes | Day within the year: 1–365 for Harptos, 1–366 for Gregorian. Also accepted as `day_of_year` |
 | `durationDays` | integer | No | Duration in days; minimum 1. Defaults to `1` if omitted or `< 1`. Also accepted as `duration_days` |
@@ -270,7 +286,7 @@ Older exports omit the `profile`/`db` wrapper. The importer detects this automat
 ```json
 {
   "players": [
-    { "id": "p1", "name": "Aldric", "color": "#c0392b" }
+    { "id": "p1", "name": "Osric", "color": "#c0392b" }
   ],
   "locations": ["Waterdeep"],
   "events": [

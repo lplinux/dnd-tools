@@ -70,10 +70,12 @@ function Section({
       {/* STICKY, so you can always see which section you are reading. The
           scroll container is the tab body in ManageCampaigns, which carries
           `p-4` — hence `-mx-4 px-4`, or cards show through at the sides as
-          they pass under. The background has to be opaque for the same
-          reason. z-20 keeps it over the cards but under the state menu,
-          which opens at z-50. */}
-      <div className="sticky top-0 z-20 -mx-4 px-4 pt-2 pb-1 bg-surface
+          they pass under. And `-top-4` rather than `top-0`: a sticky box
+          stops at the scroller's padding edge, so `top-0` left a 1rem strip
+          above the heading where the cards scrolled by in plain view. The
+          background has to be opaque for the same reason. z-20 keeps it
+          over the cards but under the state menu, which opens at z-50. */}
+      <div className="sticky -top-4 z-20 -mx-4 px-4 pt-2 pb-1 bg-surface
                       flex items-center gap-2 border-b border-[var(--gold-dim)]"
         onDragOver={drag && !open ? (e) => { e.preventDefault(); onToggle(); } : undefined}>
         <button
@@ -161,7 +163,7 @@ export default function SessionsPanel({
   const [busy, setBusy] = useState(false);
   const [itemForm, setItemForm] = useState(null); // { id?, section, parent_id?, title, body }
   const [metaForm, setMetaForm] = useState(null); // the session's own fields
-  const { targets, index } = useCrossLinks(campaignId);
+  const { targets, index, targetFor } = useCrossLinks(campaignId);
   const [popover, setPopover] = useState(null);
   // Sections are shut until asked for; a played session runs to a hundred
   // cards and four open sections is a page you cannot navigate.
@@ -187,11 +189,10 @@ export default function SessionsPanel({
   const [backlogKey, setBacklogKey] = useState(0);
 
   const openLink = useCallback(({ kind, id }, e) => {
-    const rows = kind === 'npc' ? targets.npcs : targets.locations;
-    const hit = (rows ?? []).find((r) => String(r.id) === String(id));
+    const hit = targetFor({ kind, id });
     if (!hit) return;
-    setPopover({ target: { ...hit, kind }, at: { x: e.clientX, y: e.clientY } });
-  }, [targets]);
+    setPopover({ target: hit, at: { x: e.clientX, y: e.clientY } });
+  }, [targetFor]);
 
   const fail = useCallback((e) => toast(e?.message || String(e), 'error'), [toast]);
 
@@ -245,6 +246,26 @@ export default function SessionsPanel({
       setOpenSections((prev) => new Set(prev).add('beats'));
     } catch (e) { fail(e); }
   }, [campaignId, currentId, fail]);
+
+  /*
+   * Still running, re-read from the server — quietly, touching nothing else.
+   *
+   * Which earlier threads it lists depends on cards in THIS session too: a
+   * copy marked done or skipped here retires the thread, and the row that
+   * leaves is the earlier session's, under a different id. Only the server
+   * knows that match (title paths across sessions), so after anything that
+   * can change it — a state, a title, a move, a delete — the list is asked
+   * for again rather than guessed at. Ignored if the DM has moved to
+   * another session meanwhile.
+   */
+  const refreshOngoing = useCallback(async () => {
+    if (!campaignId || !currentId) return;
+    try {
+      const fresh = await sessionsApi.get(campaignId, currentId);
+      setDetail((d) => (d && String(d.session?.id) === String(fresh?.session?.id)
+        ? { ...d, ongoing: fresh.ongoing ?? [] } : d));
+    } catch { /* the list just stays as it was; the next load corrects it */ }
+  }, [campaignId, currentId]);
 
   /*
    * What the timeline says is near this session's in-game date.
@@ -482,6 +503,7 @@ export default function SessionsPanel({
           for (const u of updated) if (u.state === 'done') next.delete(u.id);
           return next;
         });
+        refreshOngoing();
       } catch (e) { fail(e); }
     },
     remove: async (item) => {
@@ -494,6 +516,7 @@ export default function SessionsPanel({
       try {
         await sessionsApi.removeItem(campaignId, currentId, item.id);
         dropSubtree(item.id);
+        refreshOngoing();
       } catch (e) { fail(e); }
     },
     /*
@@ -508,6 +531,7 @@ export default function SessionsPanel({
         try {
           const r = await sessionsApi.toPendings(campaignId, currentId, item.id);
           dropSubtree(item.id);
+          refreshOngoing();
           setBacklogKey((k) => k + 1);
           toast(`Moved to the backlog — ${r.moved} card${r.moved === 1 ? '' : 's'}.`);
         } catch (e) { fail(e); }
@@ -547,8 +571,9 @@ export default function SessionsPanel({
         parent_id: parentId, position, section,
       });
       setDetail((d) => (d ? { ...d, items: fresh } : d));
+      refreshOngoing();
     } catch (e) { fail(e); }
-  }, [campaignId, currentId, fail]);
+  }, [campaignId, currentId, fail, refreshOngoing]);
 
   /**
    * Save a card WITHOUT reloading the session.
@@ -614,6 +639,8 @@ export default function SessionsPanel({
       if (!isEdit && saved?.parent_id != null) {
         setOpenItems((prev) => new Set(prev).add(saved.parent_id));
       }
+      // A title, or a card saved straight as done, can retire a thread.
+      refreshOngoing();
     } catch (e) { fail(e); } finally { setBusy(false); }
   }
 

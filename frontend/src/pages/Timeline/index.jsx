@@ -18,7 +18,7 @@ import { useAuth } from '@/hooks/useAuth';
 import AppHeader from '@/components/layout/AppHeader';
 import { absDay, fromAbsDay, formatDate } from '@/data/calendar';
 import {
-  sliderToPPD, ppdToSlider, granLabel, buildSegments, segTotalH, MIN_PPD, MAX_PPD,
+  sliderToPPD, ppdToSlider, granLabel, buildSegments, segTotalH, drawnView, MIN_PPD, MAX_PPD,
 } from './layout';
 
 import Sidebar from './Sidebar';
@@ -103,8 +103,13 @@ export default function Timeline() {
     (async () => {
       await campaignTl.loadCampaigns();
       if (!campaignParam) return;
-      await campaignTl.selectCampaign(campaignParam);
-      if (playerParam) await campaignTl.selectPlayerOption(String(playerParam), campaignParam);
+      const dmId = await campaignTl.selectCampaign(campaignParam);
+      if (!playerParam) return;
+      // Manage Campaigns links the DM's own timelines by bare player id, like
+      // anyone else's. Open them as the DM's private timeline, or every event
+      // tagged with an NPC or a party member has no actor to be drawn under.
+      const isDmOwn = dmId != null && String(playerParam) === String(dmId);
+      await campaignTl.selectPlayerOption(isDmOwn ? `dm_private_${dmId}` : String(playerParam), campaignParam);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams, user]);
@@ -169,9 +174,12 @@ export default function Timeline() {
   const fit = useCallback(() => {
     const body = document.getElementById('tl-body');
     const h = body?.clientHeight || 500;
-    // The filtered set, so Fit frames what is actually drawn rather than a
-    // span whose events the date filter has removed.
-    const evs = rangedEvents;
+    // What is actually drawn — date filter, hidden players and hidden
+    // locations applied — so Fit frames the same span the canvas does.
+    const evs = drawnView({
+      events: rangedEvents, players: tl.db.players, hiddenPlayers: tl.hiddenPlayers,
+      soloPlayerId: tl.soloPlayerId, visibleLocs: tl.visibleLocs, displayedLocs: tl.displayedLocs,
+    }).spanEvents;
     if (!evs.length) { tl.setPpd(sliderToPPD(50)); return; }
     const h1 = segTotalH(buildSegments(evs, 1, tl.calType), 1);
     const h2 = segTotalH(buildSegments(evs, 2, tl.calType), 2);
@@ -181,7 +189,7 @@ export default function Timeline() {
     const ppd = A > 0 ? clamp((target - B) / A, MIN_PPD, MAX_PPD) : MIN_PPD;
     tl.setPpd(ppd);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tl.calType, rangedEvents]);
+  }, [tl.calType, rangedEvents, tl.db.players, tl.hiddenPlayers, tl.soloPlayerId, tl.visibleLocs, tl.displayedLocs]);
 
   useEffect(() => {
     if (fitKey == null) return undefined;

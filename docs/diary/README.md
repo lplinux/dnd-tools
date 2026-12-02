@@ -51,7 +51,7 @@ other player can, and nobody but you can edit it.
 
 Entries can be filed into groups, and the lists are grouped by them.
 
-- **Campaign diary → Chapter.** An arc of sessions: *Act I — Landfall*, *The Buldamar Arc*,
+- **Campaign diary → Chapter.** An arc of sessions: *Act I — Landfall*, *The Millbrook Arc*,
   whatever you call it. The DM page and the public link both group by it.
 - **Player diary → Category.** Whatever filing suits you: *Session notes*, *Theories*,
   *People we met*, *Loot*.
@@ -81,9 +81,12 @@ at rather than what is filed there in total. A search with no matches says so.
 Type `[[` in an entry and pick a location or an NPC from the list — the same `[[Name]]` syntax
 Obsidian uses, so notes paste between the two.
 
-- `[[Buldamar]]` — a location, or an NPC when no location has that name
-- `[[npc:Grathul]]` — forced, for when a place and a person share a name
-- `[[Buldamar|the festival town]]` — different display text
+- `[[Millbrook]]` — a location, or an NPC when no location has that name
+- `[[npc:Borgun]]` — forced, for when a place and a person share a name
+- `[[Millbrook|the festival town]]` — different display text
+- `[[spell:Frost Lash]]`, `[[creature:Ash Wight]]` — a homebrew entry the campaign uses; it
+  opens the spell card or the stat block. Players only get the link for what was revealed to the
+  table or given to them
 
 Clicking one opens a small panel with its description, and a **Show on the map** button when
 that location has a pin on a shared map. Names are matched ignoring case and accents, so
@@ -111,7 +114,7 @@ Write in a small subset of markdown:
   | Item    | Cost  |
   |---------|------:|
   | Rope    |  1 gp |
-  | [[Zyrina|the mage]]'s fee | 50 gp |
+  | [[Selka|the mage]]'s fee | 50 gp |
   ```
 
   A `|` inside `[[Name|label]]` stays part of the link; write `\|` for a literal pipe in a cell.

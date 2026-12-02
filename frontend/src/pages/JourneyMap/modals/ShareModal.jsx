@@ -6,12 +6,13 @@
 
 import { Modal, Button } from '@/components/ui';
 import { useToast } from '@/hooks/useToast';
+import { copyText } from '@/utils/copyText';
 
 export default function ShareModal({ open, onClose, url }) {
   const { toast } = useToast();
 
-  function copy() {
-    navigator.clipboard.writeText(url).then(() => toast('URL copied!')).catch(() => {});
+  async function copy() {
+    toast(await copyText(url) ? 'URL copied!' : 'Could not copy — select the URL and copy it.');
   }
 
   return (

@@ -25,8 +25,8 @@ describe('when the dropdown should open', () => {
   });
 
   it('on the second link of a line, not the first', () => {
-    const t = tok('[[Waterdeep]] then [[Buld|');
-    expect(t).toMatchObject({ query: 'Buld' });
+    const t = tok('[[Waterdeep]] then [[Mill|');
+    expect(t).toMatchObject({ query: 'Mill' });
     expect(t.start).toBe(19);
   });
 
@@ -117,18 +117,18 @@ describe('insertLink', () => {
   });
 
   it('replaces only the active token, leaving an earlier one alone', () => {
-    expect(ins('[[Waterdeep]] then [[Buld|', 'Buldamar').value)
-      .toBe('[[Waterdeep]] then [[Buldamar]]');
+    expect(ins('[[Waterdeep]] then [[Mill|', 'Millbrook').value)
+      .toBe('[[Waterdeep]] then [[Millbrook]]');
   });
 });
 
 describe('suggest', () => {
   const DATA = {
     locations: [
-      { id: 1, name: 'Waterdeep' }, { id: 2, name: 'Buldamar' },
+      { id: 1, name: 'Waterdeep' }, { id: 2, name: 'Millbrook' },
       { id: 3, name: 'Théa' }, { id: 4, name: 'Deepwater Cove' },
     ],
-    npcs: [{ id: 10, name: 'Grathul' }, { id: 11, name: 'Water Baron' }],
+    npcs: [{ id: 10, name: 'Borgun' }, { id: 11, name: 'Water Baron' }],
   };
   const names = (q, n) => suggest(q, DATA, n).map((r) => r.name);
 
@@ -157,7 +157,7 @@ describe('suggest', () => {
   });
 
   it('matches NPCs as well as locations', () => {
-    expect(names('grath')).toEqual(['Grathul']);
+    expect(names('borg')).toEqual(['Borgun']);
   });
 
   it('says so when nothing matches', () => {
@@ -169,8 +169,8 @@ describe('suggest', () => {
   });
 
   it('carries the kind, so the row can say which it is', () => {
-    expect(suggest('grath', DATA)[0]).toMatchObject({ kind: 'npc', id: 10 });
-    expect(suggest('buld', DATA)[0]).toMatchObject({ kind: 'location', id: 2 });
+    expect(suggest('borg', DATA)[0]).toMatchObject({ kind: 'npc', id: 10 });
+    expect(suggest('mill', DATA)[0]).toMatchObject({ kind: 'location', id: 2 });
   });
 
   it('gives a player no NPCs, because the server sent none', () => {
@@ -189,5 +189,13 @@ describe('suggest', () => {
   it('survives missing input', () => {
     expect(suggest('x')).toEqual([]);
     expect(suggest(null, DATA).length).toBe(6);
+  });
+});
+
+describe('homebrew in the autocomplete', () => {
+  it('offers it, to be written typed', () => {
+    const found = suggest('fros', { homebrew: [{ id: 7, kind: 'spell', name: 'Frost Lash' }] });
+    expect(found[0]).toMatchObject({ kind: 'spell', name: 'Frost Lash', link: 'spell:Frost Lash' });
+    expect(insertLink('[[fros', 6, found[0].link).value).toBe('[[spell:Frost Lash]]');
   });
 });

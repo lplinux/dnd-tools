@@ -50,7 +50,7 @@ export default function RelationModal({ open, onClose, onSave, editData, allRela
       <div className="flex flex-col gap-3">
         <FormField label="Name">
           <input type="text" value={form.name} onChange={ff('name')}
-            placeholder="e.g., Elara Moonwhisper" className={inputCls} autoFocus />
+            placeholder="e.g., Halia Thornfield" className={inputCls} autoFocus />
         </FormField>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

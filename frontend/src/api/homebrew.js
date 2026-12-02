@@ -15,8 +15,11 @@ export const homebrewApi = {
   /** Adds new entries, skips names already in the library. */
   importAll: (bundle) => client.post('/homebrew/import', bundle),
 
-  /** What a campaign uses — all of it for its DM, the revealed part for a player. */
+  /** What a campaign uses — all of it for its DM; for a player, the revealed part and their gifts. */
   forCampaign: (cid)              => client.get(`/campaigns/${cid}/homebrew`),
   /** `{ used, is_public }` — use it in the campaign, reveal it, or stop using it. */
   setUse:      (cid, entryId, to) => client.put(`/campaigns/${cid}/homebrew/${entryId}`, to),
+  /** `{ granted }` — give an entry to one character, or take it back. */
+  grant:       (cid, entryId, playerId, granted) =>
+    client.put(`/campaigns/${cid}/homebrew/${entryId}/grants/${playerId}`, { granted }),
 };

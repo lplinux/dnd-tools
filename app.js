@@ -1063,7 +1063,7 @@ app.get('/api/campaigns/trash', requireRole(['dm']), async (req, res) => {
 /*
  * Campaign names, per DM, among the campaigns they can SEE.
  *
- * Two live campaigns called "Leruhy" made every list in the app ambiguous —
+ * Two live campaigns called "Greyhollow" made every list in the app ambiguous —
  * the sidebar, the PC Sheet's campaign selector, an import's "replace this?"
  * — and the import was the usual way to get a second one. Case-insensitive,
  * like NPC and location names. The trash does not count: nothing there is
@@ -1084,7 +1084,7 @@ async function campaignNameTaken(db, userId, name, exceptId = null) {
   return r.rows.length > 0;
 }
 
-/** "Leruhy" → "Leruhy (2)", "Leruhy (3)" … whichever is free first. */
+/** "Greyhollow" → "Greyhollow (2)", "Greyhollow (3)" … whichever is free first. */
 async function freeCampaignName(db, userId, name, exceptId = null) {
   const base = String(name).trim().replace(/\s+\(\d+\)$/, '');
   for (let n = 2; n < 1000; n += 1) {
@@ -1254,7 +1254,7 @@ app.post('/api/campaigns/:campaignId/players', requireRole(['dm']), async (req, 
 
     res.json({ success: true, playerId });
   } catch (error) {
-    // The (campaign_id, LOWER(player_name)) index. Adding a second "Davin"
+    // The (campaign_id, LOWER(player_name)) index. Adding a second "Tomas"
     // is a thing a DM will do by accident, and it deserves a sentence
     // rather than a 500.
     if (error.code === '23505') {
@@ -1906,21 +1906,36 @@ app.get('/api/player-timelines/:timelineId/export', requireAuth, async (req, res
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// Import a `type:'timeline'` bundle into an existing campaign, under a chosen player.
+/**
+ * The DM's World Timeline is found by this NAME — there is no flag for it.
+ * Kept in step with WORLD in frontend/src/hooks/useTimelineCampaign.js, and
+ * with lib/campaignParts.js, which splits it out of the DM timelines on export.
+ */
+const WORLD_TIMELINE_NAME = '🌍 World Timeline';
+
+// Import a `type:'timeline'` bundle into an existing campaign, under a chosen seat:
+// a player's, or the DM's own (their private timelines, or the World Timeline).
 // Actors are matched by NAME to the target campaign's players / NPCs / relationships;
 // unmatched actors are dropped. Missing locations are created.
+//
+// Into the DM's seat under the World Timeline's name, the events are ADDED to
+// the World Timeline that is already there. A second timeline of that name
+// would never be seen: the Timeline page opens the first one it finds, and
+// hides the name from the DM's private list.
 app.post('/api/campaigns/:campaignId/import/timeline', requireRole(['dm', 'admin']), async (req, res) => {
   const { campaignId } = req.params;
   const { player_id, timeline_name, events } = req.body;
   if (!player_id) return res.status(400).json({ error: 'A target player is required' });
   if (!Array.isArray(events)) return res.status(400).json({ error: 'events[] required' });
+  const missing = eventsWithoutLocation([[String(timeline_name || 'Imported Timeline').trim(), events]]);
+  if (missing.length) return refuseEventsWithoutLocation(res, missing);
   const client = await pool.connect();
   try {
     if (!await dmOwnsCampaign(req.params.campaignId, req.session.userId, req.session.role))
       return res.status(403).json({ error: 'Access denied' });
     await client.query('BEGIN');
     // Target player must belong to this campaign.
-    const pv = await client.query('SELECT id FROM campaign_players WHERE id=$1 AND campaign_id=$2', [player_id, campaignId]);
+    const pv = await client.query('SELECT id, is_dm_player FROM campaign_players WHERE id=$1 AND campaign_id=$2', [player_id, campaignId]);
     if (!pv.rows.length) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'Player not found in this campaign' }); }
 
     const [playersR, npcsR, relsR, locsR] = await Promise.all([
@@ -1948,11 +1963,22 @@ app.post('/api/campaigns/:campaignId/import/timeline', requireRole(['dm', 'admin
       return String(id) === String(player_id) ? `self_${id}` : `cp_${id}`;
     };
 
-    const tlRes = await client.query(
-      'INSERT INTO player_timelines (campaign_id, player_id, created_by, name) VALUES ($1,$2,$3,$4) RETURNING id',
-      [campaignId, player_id, req.session.userId, (timeline_name || 'Imported Timeline').trim()]
-    );
-    const tlId = tlRes.rows[0].id;
+    const name = (timeline_name || 'Imported Timeline').trim();
+    let tlId = null;
+    if (pv.rows[0].is_dm_player === true && name === WORLD_TIMELINE_NAME) {
+      const w = await client.query(
+        'SELECT id FROM player_timelines WHERE campaign_id=$1 AND player_id=$2 AND name=$3 ORDER BY id LIMIT 1',
+        [campaignId, player_id, name]);
+      tlId = w.rows[0]?.id ?? null;
+    }
+    const appended = tlId !== null;
+    if (!appended) {
+      const tlRes = await client.query(
+        'INSERT INTO player_timelines (campaign_id, player_id, created_by, name) VALUES ($1,$2,$3,$4) RETURNING id',
+        [campaignId, player_id, req.session.userId, name]
+      );
+      tlId = tlRes.rows[0].id;
+    }
 
     let n = 0;
     for (const e of events) {
@@ -1979,7 +2005,7 @@ app.post('/api/campaigns/:campaignId/import/timeline', requireRole(['dm', 'admin
       n++;
     }
     await client.query('COMMIT');
-    res.json({ success: true, timeline_id: tlId, imported: n });
+    res.json({ success: true, timeline_id: tlId, imported: n, appended });
   } catch (e) {
     await client.query('ROLLBACK');
     res.status(500).json({ error: e.message });
@@ -2003,10 +2029,51 @@ app.delete('/api/player-timelines/:timelineId', requireAuth, async (req, res) =>
 });
 
 // POST entry into a specific named timeline
+/**
+ * A timeline event's place, trimmed — or null when there is none.
+ *
+ * Required on every create and edit. The Timeline draws one column per
+ * location, so an event with no place has no column and is never drawn: it
+ * was saved, counted, and invisible. The imports refuse such a file too —
+ * see eventsWithoutLocation.
+ */
+const timelineLocation = (v) => String(v ?? '').trim() || null;
+
+/**
+ * The events in an import that have no location, named so the DM can find
+ * them: `"Title" (Timeline name)`. An import with any is refused whole,
+ * before anything is written, rather than restoring events that would never
+ * be drawn — or quietly dropping them, which is losing data.
+ *
+ * `groups` is [[label, events[]], …]: one per timeline in the file.
+ */
+function eventsWithoutLocation(groups) {
+  const out = [];
+  for (const [label, events] of groups) {
+    for (const e of Array.isArray(events) ? events : []) {
+      if (!timelineLocation(e?.location)) out.push(`"${String(e?.title ?? '(untitled)').trim() || '(untitled)'}" (${label})`);
+    }
+  }
+  return out;
+}
+
+/** The 400 for a file with location-less events. Names up to ten. */
+function refuseEventsWithoutLocation(res, missing) {
+  const shown = missing.slice(0, 10).join(', ');
+  const more = missing.length > 10 ? ` and ${missing.length - 10} more` : '';
+  return res.status(400).json({
+    error: `Not imported: ${missing.length} timeline event${missing.length === 1 ? ' has' : 's have'} no location — ${shown}${more}. `
+      + 'Every event needs one to be drawn. Add a "location" to each in the file and import again.',
+    events_without_location: missing,
+  });
+}
+
 app.post('/api/player-timelines/:timelineId/entries', requireAuth, async (req, res) => {
   const { timelineId } = req.params;
-  const { title, description, location, year, day_of_year, duration_days, player_ids } = req.body;
+  const { title, description, year, day_of_year, duration_days, player_ids } = req.body;
+  const location = timelineLocation(req.body.location);
   if (!title) return res.status(400).json({ error: 'Title required' });
+  if (!location) return res.status(400).json({ error: 'Location required' });
   try {
     const tl = await pool.query('SELECT * FROM player_timelines WHERE id=$1', [timelineId]);
     if (!tl.rows.length) return res.status(404).json({ error: 'Timeline not found' });
@@ -2036,7 +2103,9 @@ app.post('/api/player-timelines/:timelineId/entries', requireAuth, async (req, r
 // PUT update entry
 app.put('/api/player-timelines/:timelineId/entries/:entryId', requireAuth, async (req, res) => {
   const { timelineId, entryId } = req.params;
-  const { title, description, location, year, day_of_year, duration_days, player_ids, manual_links } = req.body;
+  const { title, description, year, day_of_year, duration_days, player_ids, manual_links } = req.body;
+  const location = timelineLocation(req.body.location);
+  if (!location) return res.status(400).json({ error: 'Location required' });
   try {
     const tl = await pool.query('SELECT * FROM player_timelines WHERE id=$1', [timelineId]);
     if (!tl.rows.length) return res.status(404).json({ error: 'Not found' });
@@ -2737,10 +2806,48 @@ app.get('/api/timeline-party/:campaignId', requireAuth, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+/**
+ * The REVEALED events of the DM's World Timeline, for the players.
+ *
+ * The World Timeline is the DM's — it hangs off the DM's own seat — so a
+ * player can never open it as a timeline. What the DM reveals on it (👁) is
+ * meant for the table all the same, and this is how it reaches them: read
+ * only, revealed only, filtered here in SQL. The DM's private timelines are
+ * not included, revealed or not; private is what they are for.
+ *
+ * Party events are left out even if one sits on this timeline: they reach
+ * the players through their own route, and would otherwise show twice.
+ */
+app.get('/api/timeline-world/:campaignId', requireAuth, async (req, res) => {
+  const { campaignId } = req.params;
+  try {
+    if (!await canAccessCampaign(campaignId, req.session.userId, req.session.role))
+      return res.status(403).json({ error: 'Access denied' });
+    const isDM = await isCampaignDm(campaignId, req.session.userId, req.session.role);
+    if (!isDM && !(await mySeats(campaignId, req.session.userId)).length)
+      return res.status(403).json({ error: 'Access denied' });
+    const r = await pool.query(
+      `SELECT pte.id, pte.title, pte.description, pte.location, pte.year, pte.day_of_year,
+              pte.duration_days, pte.visible_to_players
+         FROM player_timeline_entries pte
+         JOIN player_timelines pt ON pt.id = pte.timeline_id
+         JOIN campaign_players cp ON cp.id = pt.player_id
+        WHERE pt.campaign_id = $1 AND cp.is_dm_player = true AND pt.name = $2
+          AND pte.is_party IS NOT TRUE
+          AND pte.visible_to_players = true
+        ORDER BY pte.year ASC, pte.day_of_year ASC`,
+      [campaignId, WORLD_TIMELINE_NAME],
+    );
+    res.json(r.rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 app.post('/api/timeline-party/:campaignId', requireRole(['dm', 'admin']), async (req, res) => {
   const { campaignId } = req.params;
-  const { title, description, location, year, day_of_year, duration_days, player_ids, manual_links } = req.body;
+  const { title, description, year, day_of_year, duration_days, player_ids, manual_links } = req.body;
+  const location = timelineLocation(req.body.location);
   if (!title) return res.status(400).json({ error: 'Title required' });
+  if (!location) return res.status(400).json({ error: 'Location required' });
   try {
     if (!await dmOwnsCampaign(req.params.campaignId, req.session.userId, req.session.role))
       return res.status(403).json({ error: 'Access denied' });
@@ -2758,7 +2865,9 @@ app.post('/api/timeline-party/:campaignId', requireRole(['dm', 'admin']), async 
 
 app.put('/api/timeline-party/:campaignId/:entryId', requireRole(['dm', 'admin']), async (req, res) => {
   const { campaignId, entryId } = req.params;
-  const { title, description, location, year, day_of_year, duration_days, player_ids, manual_links } = req.body;
+  const { title, description, year, day_of_year, duration_days, player_ids, manual_links } = req.body;
+  const location = timelineLocation(req.body.location);
+  if (!location) return res.status(400).json({ error: 'Location required' });
   try {
     if (!await dmOwnsCampaign(req.params.campaignId, req.session.userId, req.session.role))
       return res.status(403).json({ error: 'Access denied' });
@@ -2920,7 +3029,10 @@ app.get('/api/timeline-public/:token', async (req, res) => {
       pool.query(
         `SELECT * FROM (
            SELECT pt.id as timeline_id, pt.name as timeline_name,
-                  cp.id as player_id, cp.player_name,
+                  cp.id as player_id,
+                  -- The DM's seat is "DM (username)"; the reader is looking
+                  -- at the world, not at an account.
+                  CASE WHEN cp.is_dm_player THEN '🌍 World' ELSE cp.player_name END AS player_name,
                   pte.id as entry_id, pte.title, pte.description,
                   pte.location, pte.year, pte.day_of_year, pte.duration_days,
                   pte.player_ids, pte.manual_links, pte.is_party
@@ -2930,8 +3042,11 @@ app.get('/api/timeline-public/:token', async (req, res) => {
              ON pte.timeline_id = pt.id
             AND pte.visible_to_players = true
            WHERE pt.campaign_id=$1
-             AND cp.is_dm_player = false
-             ${onlyTimelineId ? 'AND pt.id = $2' : ''}
+             -- Every player's timeline and the DM's World Timeline — never the
+             -- DM's private ones, not even through a link made for one of
+             -- them. Revealed events only (above).
+             AND (cp.is_dm_player = false OR pt.name = $2)
+             ${onlyTimelineId ? 'AND pt.id = $3' : ''}
            UNION ALL
            SELECT NULL::int as timeline_id, '🌍 Party' as timeline_name,
                   NULL::int as player_id, 'Party' as player_name,
@@ -2948,7 +3063,9 @@ app.get('/api/timeline-public/:token', async (req, res) => {
              ${onlyTimelineId ? 'AND false' : ''}
          ) sub
          ORDER BY player_name, timeline_name, year ASC, day_of_year ASC`,
-        onlyTimelineId ? [campaignId, onlyTimelineId] : [campaignId]
+        onlyTimelineId
+          ? [campaignId, WORLD_TIMELINE_NAME, onlyTimelineId]
+          : [campaignId, WORLD_TIMELINE_NAME]
       )
     ]);
 
@@ -5005,8 +5122,8 @@ async function mySeats(campaignId, userId) {
 // MATCHING HAPPENS IN NODE, not in SQL, and that is the interesting decision.
 // `ILIKE '%thea%'` will not find "Théa", and folding accents in Postgres needs
 // the `unaccent` extension — a CREATE EXTENSION this self-hosted app cannot
-// assume it has rights to run. These are campaign notes full of Buldamar,
-// Théa and Grathul, and half the time they get typed without the accents, so
+// assume it has rights to run. These are campaign notes full of Millbrook,
+// Théa and Borgun, and half the time they get typed without the accents, so
 // accent folding is the feature rather than a nicety. The cost is reading the
 // rows and filtering them here; a campaign is hundreds of rows, not millions,
 // and ROW_CAP below keeps the worst case bounded.
@@ -5066,7 +5183,7 @@ function searchExcerpt(text, folded, needle, radius = 60) {
  * Does this row match every term, and where is the best excerpt?
  *
  * Every term must appear SOMEWHERE in the row, not all in one field — so
- * "grathul buldamar" finds the entry whose title names one and whose body
+ * "borgun millbrook" finds the entry whose title names one and whose body
  * names the other. The excerpt comes from the first field holding the first
  * term, which is the one the reader is most likely looking for.
  */
@@ -5082,6 +5199,17 @@ function searchRow(fields, terms) {
   return { field: fields[0][0], text: String(fields[0][1] ?? '').slice(0, 120), at: -1, len: 0 };
 }
 
+/**
+ * The searchable text of a homebrew body: every string field it has, named.
+ * Generic on purpose — a spell and a stat block share no field names, and a
+ * kind added later is searchable without touching this.
+ */
+function homebrewSearchText(data) {
+  return Object.entries(data ?? {})
+    .filter(([, v]) => typeof v === 'string' && v.trim())
+    .map(([k, v]) => [k, v]);
+}
+
 app.get('/api/campaigns/:campaignId/search', requireRole(['dm', 'admin']), async (req, res) => {
   const { campaignId } = req.params;
   const raw = String(req.query.q ?? '').trim();
@@ -5095,7 +5223,7 @@ app.get('/api/campaigns/:campaignId/search', requireRole(['dm', 'admin']), async
     }
 
     const q = (sql) => pool.query(`${sql} LIMIT ${SEARCH_ROW_CAP}`, [campaignId]);
-    const [journal, camDiary, plDiary, locs, npcs, events, chars, notes, items] =
+    const [journal, camDiary, plDiary, locs, npcs, events, chars, notes, items, brew] =
       await Promise.all([
         q(`SELECT j.id, j.title, j.body, j.category, j.dm_only, cp.player_name AS who,
                   vp.player_name AS visible_to_name
@@ -5139,6 +5267,12 @@ app.get('/api/campaigns/:campaignId/search', requireRole(['dm', 'admin']), async
              FROM inventory_items inv
              JOIN item_cards ic ON ic.id = inv.item_card_id
             WHERE inv.campaign_id = $1 AND inv.item_card_id IS NOT NULL`),
+        // The homebrew this campaign uses — not the DM's whole library, for
+        // the same reason as the items above.
+        q(`SELECT e.id, e.kind, e.name, e.data, e.balance_note, ch.is_public
+             FROM campaign_homebrew ch
+             JOIN homebrew_entries e ON e.id = ch.entry_id
+            WHERE ch.campaign_id = $1`),
       ]);
 
     /** Build one group: match every row, keep the hits, cap the list. */
@@ -5195,6 +5329,11 @@ app.get('/api/campaigns/:campaignId/search', requireRole(['dm', 'admin']), async
           ['abilities', searchPlain(r.abilities)], ['type', r.type], ['rarity', r.rarity]],
         (r) => ({ id: r.id, title: r.name, path: '/item-cards',
           note: [r.type, r.rarity].filter(Boolean).join(' · ') })),
+      group('homebrew', 'Homebrew', brew.rows,
+        (r) => [['name', r.name], ...homebrewSearchText(r.data),
+          ['balance_note', r.balance_note]],
+        (r) => ({ id: r.id, title: r.name, path: '/homebrew',
+          note: [r.kind, r.is_public ? null : 'hidden from players'].filter(Boolean).join(' · ') })),
     ].filter((g) => g.hits.length);
 
     res.json({
@@ -5379,6 +5518,34 @@ app.get('/api/campaigns/:campaignId/search/:kind/:id', requireRole(['dm', 'admin
             ['Damage', r.damage && `${r.damage} ${r.damage_type ?? ''}`.trim()],
             ['AC', r.ac_bonus]) };
         break;
+      case 'homebrew': {
+        r = await one(`SELECT e.kind, e.name, e.status, e.data, e.balance_note, ch.is_public,
+                              (SELECT string_agg(cp.player_name, ', ' ORDER BY cp.player_name)
+                                 FROM homebrew_grants g
+                                 JOIN campaign_players cp ON cp.id = g.player_id
+                                WHERE g.campaign_id = ch.campaign_id AND g.entry_id = ch.entry_id
+                              ) AS given_to
+                         FROM campaign_homebrew ch
+                         JOIN homebrew_entries e ON e.id = ch.entry_id
+                        WHERE ch.campaign_id = $1 AND e.id = $2`);
+        if (!r) break;
+        const d = r.data ?? {};
+        // A spell reads as its card's text; a creature as its stat block's
+        // prose sections, each under its own heading.
+        const sections = r.kind === 'spell'
+          ? [d.description, d.higherLevel && `**At higher levels.** ${d.higherLevel}`]
+          : [['Traits', d.spec_traits], ['Actions', d.actions], ['Bonus actions', d.bonus_actions],
+            ['Legendary actions', d.leg_actions], ['Features', d.features], ['Your notes', d.dm_notes]]
+            .filter(([, v]) => v).map(([h, v]) => `**${h}**\n\n${v}`);
+        r = { title: r.name, body: sections.filter(Boolean).join('\n\n') || null, bodyFormat: 'markdown',
+          lead: r.balance_note,
+          meta: meta(['Kind', r.kind],
+            ['Level', r.kind === 'spell' && (d.level ? `${d.level}` : 'cantrip')],
+            ['School', d.school], ['CR', d.cr], ['Status', r.status],
+            ['Players', r.is_public ? 'can see this' : 'cannot see this'],
+            ['Given to', r.given_to]) };
+        break;
+      }
       default:
         return res.status(400).json({ error: 'Unknown result type' });
     }
@@ -5390,6 +5557,7 @@ app.get('/api/campaigns/:campaignId/search/:kind/:id', requireRole(['dm', 'admin
       journal: '/pc-sheet', diary: '/diary', 'player-diary': '/diary',
       location: '/manage-campaigns', npc: '/manage-campaigns', event: '/timeline',
       character: '/pc-sheet', 'dm-note': '/pc-sheet', item: '/item-cards',
+      homebrew: '/homebrew',
     };
     res.json({ kind, id: Number(id), path: MODULE[kind] ?? '/', ...r });
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -5397,7 +5565,7 @@ app.get('/api/campaigns/:campaignId/search/:kind/:id', requireRole(['dm', 'admin
 
 // ── Cross-link targets ──────────────────────────────────────────────────────
 //
-// The index behind `[[Name]]` links in prose: every location and NPC in this
+// The index behind `[[Name]]` links in prose: every location, NPC and homebrew entry in this
 // campaign that THIS viewer is allowed to resolve.
 //
 // Role-filtered in SQL, reusing the rule the locations route already applies —
@@ -5421,7 +5589,8 @@ app.get('/api/campaigns/:campaignId/link-targets', requireAuth, async (req, res)
       return res.status(403).json({ error: 'Access denied' });
     const isDM = await isCampaignDm(campaignId, req.session.userId, req.session.role);
 
-    const [locs, npcs, chars] = await Promise.all([
+    const hb = await homebrewReadable(campaignId, req.session.userId, req.session.role);
+    const [locs, npcs, chars, brew] = await Promise.all([
       pool.query(
         `SELECT id, name, description, size_type, parent_id
            FROM campaign_locations
@@ -5450,9 +5619,21 @@ app.get('/api/campaigns/:campaignId/link-targets', requireAuth, async (req, res)
           ORDER BY name ASC`,
         [campaignId],
       ),
+      // Homebrew this viewer may read — `[[spell:Name]]` opens its card. The
+      // body comes along because the card IS the popover and it is small;
+      // the balance note does not, for anybody, for the same reason an
+      // NPC's secret notes do not.
+      pool.query(
+        `SELECT e.id, e.kind, e.name, e.data, ch.is_public, ${hb.granted} AS granted
+           FROM campaign_homebrew ch
+           JOIN homebrew_entries e ON e.id = ch.entry_id
+          WHERE ch.campaign_id = $1 ${hb.where}
+          ORDER BY e.name ASC`,
+        [campaignId, ...hb.params],
+      ),
     ]);
 
-    res.json({ locations: locs.rows, npcs: npcs.rows, characters: chars.rows });
+    res.json({ locations: locs.rows, npcs: npcs.rows, characters: chars.rows, homebrew: brew.rows.map((row) => homebrewForReader(row, hb.isDM)) });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -5711,7 +5892,7 @@ app.put('/api/campaigns/:campaignId/journal/:entryId', requireAuth, async (req, 
  * did not write the entry, so they may not change a word of it, and nothing
  * here can make anything LESS visible. Public means dm_only=false and no one
  * in particular, so the seat goes with it — the CHECK would allow keeping
- * it, but a public entry "for Iris" would be a label with no meaning.
+ * it, but a public entry "for Lark" would be a label with no meaning.
  *
  * A single conditional UPDATE: the entry must still be DM-only and still be
  * for one of the caller's own seats. Anything else — someone else's entry,
@@ -5801,7 +5982,7 @@ app.get('/api/campaigns/:campaignId/npcs', requireRole(['dm', 'player']), async 
 
     // `location_name` is joined rather than fetched separately so a list of
     // forty NPCs is one query. For a player it is nulled when the LOCATION is
-    // hidden, independently of the NPC: knowing Grathul is visible must not
+    // hidden, independently of the NPC: knowing Borgun is visible must not
     // reveal that he is standing in a place they have not found.
     const r = await pool.query(
       isDM
@@ -6151,7 +6332,77 @@ async function sessionOnGoing(campaignId, session) {
       ORDER BY s.session_no ASC NULLS LAST, s.session_date ASC NULLS LAST, i.position ASC, i.id ASC`,
     [campaignId, session.id, session.session_no, session.session_date],
   );
-  return r.rows;
+  if (!r.rows.length) return r.rows;
+
+  /*
+   * ONE ROW PER THREAD, not one per session it passed through. Generate
+   * next session copies every live card forward, on-going ones included —
+   * it has to, or the ready sub-beats under an on-going thread would be
+   * left behind — and the original stays on-going where it was. Without
+   * this, a thread carried through three sessions shows three times, and
+   * marking the newest done leaves the older two running.
+   *
+   * A card is superseded when a LATER session, up to and including this
+   * one, holds a card with the same title path (its title and its
+   * ancestors' titles): that later card is where the thread lives now,
+   * whatever its state. Matched on content rather than a stored link
+   * because the campaign bundle carries no item ids, so a link would not
+   * survive an export — and because the copies already made have none.
+   * The body is left out of the match: it is the part a DM edits as the
+   * thread moves on. An untitled card is never superseded; an empty path
+   * would match every other untitled card.
+   *
+   * The later card may have LOST ancestors on the way: Before it begins is
+   * carried card by card, so an on-going card under an in-preparation one
+   * arrives in The session as a root. So the end of the path counts too —
+   * "Prep › Thread" is superseded by a later "Thread".
+   *
+   * The session being VIEWED counts only once the thread is settled there.
+   * Generating it copied every on-going thread into it, so letting any copy
+   * there supersede emptied Still running on exactly the session being
+   * prepared — the one it exists for. A copy here hides the thread when it
+   * is marked done or skipped: finished at this table, so no longer running.
+   */
+  const all = await pool.query(
+    `SELECT i.id, i.session_id, i.parent_id, i.title, i.state
+       FROM campaign_session_items i
+       JOIN campaign_sessions s ON s.id = i.session_id
+      WHERE i.campaign_id = $1
+        AND (
+          COALESCE(s.session_no, 2147483647), COALESCE(s.session_date, '9999-12-31'::date), s.id
+        ) <= (
+          COALESCE($3::int, 2147483647), COALESCE($4::date, '9999-12-31'::date), $2::int
+        )`,
+    [campaignId, session.id, session.session_no, session.session_date],
+  );
+  const byId = new Map(all.rows.map((i) => [i.id, i]));
+  const norm = (t) => String(t ?? '').trim().toLowerCase();
+  const pathOf = (i) => {
+    const parts = [];
+    let cur = i;
+    for (let d = 0; cur && d < 50; d++) { parts.unshift(norm(cur.title)); cur = byId.get(cur.parent_id); }
+    return parts.join('\u0000');
+  };
+  // Where each session sits in the campaign's order — the same key the
+  // query above sorts by, so "later" means what it means everywhere else.
+  const sess = await pool.query(
+    `SELECT id FROM campaign_sessions WHERE campaign_id = $1
+      ORDER BY session_no ASC NULLS LAST, session_date ASC NULLS LAST, id ASC`, [campaignId]);
+  const rank = new Map(sess.rows.map((s, n) => [s.id, n]));
+  const latest = new Map();   // title path → the latest rank holding it
+  for (const i of all.rows) {
+    if (!norm(i.title)) continue;
+    if (String(i.session_id) === String(session.id) && i.state !== 'done' && i.state !== 'skipped') continue;
+    const p = pathOf(i);
+    latest.set(p, Math.max(latest.get(p) ?? -1, rank.get(i.session_id) ?? -1));
+  }
+  const newestFor = (i) => {
+    const parts = pathOf(byId.get(i.id) ?? i).split('\u0000');
+    let best = -1;
+    for (let k = 0; k < parts.length; k++) best = Math.max(best, latest.get(parts.slice(k).join('\u0000')) ?? -1);
+    return best;
+  };
+  return r.rows.filter((i) => !norm(i.title) || newestFor(i) <= (rank.get(i.session_id) ?? -1));
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
@@ -6704,8 +6955,15 @@ app.delete('/api/campaigns/:campaignId/surveys/:surveyId/runs/:runId', requireRo
  * answers: the comparison is the feature, and a client that had to average
  * them itself would disagree with the next client that tried.
  *
- * Comments come back WITHOUT a respondent, on an anonymous survey, because
- * the response row has no player on it to join to.
+ * Beside the averages, every single answer — its score AND its comment —
+ * so the DM can read what each player said, not only what they wrote. Only
+ * comments came back before, so a score with no comment was invisible, and
+ * a comment was shown without the number it explained.
+ *
+ * On an anonymous survey the answers come back WITHOUT a respondent (the
+ * response row has no player on it to join to), and ordered by content
+ * rather than by response id — the order people answered in is the same
+ * order as the attendance list, and would hand the names straight back.
  */
 app.get('/api/campaigns/:campaignId/surveys/:surveyId/results', requireRole(['dm', 'admin']), async (req, res) => {
   const { campaignId, surveyId } = req.params;
@@ -6715,7 +6973,7 @@ app.get('/api/campaigns/:campaignId/surveys/:surveyId/results', requireRole(['dm
     const survey = await surveyInCampaign(campaignId, surveyId);
     if (!survey) return res.status(404).json({ error: 'Survey not found' });
 
-    const [qs, runs, stats, comments, seats] = await Promise.all([
+    const [qs, runs, stats, answers, seats] = await Promise.all([
       pool.query(`SELECT * FROM campaign_survey_questions
                    WHERE survey_id=$1 ORDER BY position ASC, id ASC`, [surveyId]),
       pool.query(`SELECT r.*,
@@ -6734,13 +6992,15 @@ app.get('/api/campaigns/:campaignId/surveys/:surveyId/results', requireRole(['dm
           WHERE r.survey_id = $1 AND a.score IS NOT NULL
           GROUP BY a.question_id, p.run_id`, [surveyId]),
       pool.query(
-        `SELECT a.question_id, p.run_id, a.comment, cp.player_name
+        `SELECT a.question_id, p.run_id, a.score, NULLIF(a.comment, '') AS comment, cp.player_name
            FROM campaign_survey_answers a
            JOIN campaign_survey_responses p ON p.id = a.response_id
            JOIN campaign_survey_runs r      ON r.id = p.run_id
            LEFT JOIN campaign_players cp    ON cp.id = p.player_id
-          WHERE r.survey_id = $1 AND a.comment IS NOT NULL AND a.comment <> ''
-          ORDER BY p.id ASC`, [surveyId]),
+          WHERE r.survey_id = $1 AND (a.score IS NOT NULL OR (a.comment IS NOT NULL AND a.comment <> ''))
+          ORDER BY ${survey.anonymous
+            ? 'a.score DESC NULLS LAST, a.comment ASC NULLS LAST'
+            : 'cp.player_name ASC NULLS LAST, p.id ASC'}`, [surveyId]),
       // Who has answered each run. Kept apart from the answers themselves,
       // so this works on an anonymous survey without compromising it.
       pool.query(
@@ -6756,7 +7016,7 @@ app.get('/api/campaigns/:campaignId/surveys/:surveyId/results', requireRole(['dm
       questions: qs.rows,
       runs: runs.rows,
       stats: stats.rows,
-      comments: comments.rows,
+      answers: answers.rows,
       submitted: seats.rows,
     });
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -7749,6 +8009,13 @@ app.post('/api/campaigns/:campaignId/sessions/:sessionId/generate-next', require
      *
      * Finished LEAVES are still dropped. Only the connective tissue between
      * a root and something still live earns its place.
+     *
+     * BEFORE IT BEGINS GOES CARD BY CARD instead, by the DM's own rule: what
+     * is still in preparation stays prep, what is ready or on-going is now
+     * part of the session, and what is done or skipped is finished work that
+     * stays behind — as a parent too, so no tree rule applies there. A card
+     * nests under its nearest carried ancestor when both land in the same
+     * section, and starts a tree of its own otherwise.
      */
     const forward = (i) => i.section === 'prep' || i.section === 'beats';
     const byId = new Map(items.map((i) => [i.id, i]));
@@ -7758,6 +8025,7 @@ app.post('/api/campaigns/:campaignId/sessions/:sessionId/generate-next', require
     for (const i of items) {
       if (!carries(i)) continue;
       keep.add(i.id);
+      if (i.section === 'prep') continue;   // card by card: no ancestors
       // Walk up. Bounded, because parent_id is a tree by construction only.
       let cur = byId.get(i.parent_id);
       for (let d = 0; cur && forward(cur) && d < 50; d++) {
@@ -7782,13 +8050,14 @@ app.post('/api/campaigns/:campaignId/sessions/:sessionId/generate-next', require
     };
     const sectionOfTree = new Map();
     for (const i of items) {
-      if (!keep.has(i.id) || !carries(i)) continue;
+      if (!keep.has(i.id) || !carries(i) || i.section === 'prep') continue;
       const root = rootOf(i);
       if (CARRY[i.state] === 'beats') sectionOfTree.set(root, 'beats');
       else if (!sectionOfTree.has(root)) sectionOfTree.set(root, 'prep');
     }
 
     const newIdOf = new Map();
+    const sectionOf = new Map();   // old id → the section its copy landed in
     const pos = {};
     let carried = 0;
     const ordered = [];
@@ -7799,10 +8068,18 @@ app.post('/api/campaigns/:campaignId/sessions/:sessionId/generate-next', require
 
     for (const i of ordered) {
       if (!keep.has(i.id)) continue;
-      const section = sectionOfTree.get(rootOf(i)) ?? CARRY[i.state] ?? 'beats';
-      // Every ancestor of a kept card is kept, so a parent is always
-      // present by the time its child is reached — the tree arrives whole.
-      const parent = newIdOf.get(i.parent_id) ?? null;
+      const section = i.section === 'prep'
+        ? CARRY[i.state]
+        : sectionOfTree.get(rootOf(i)) ?? CARRY[i.state] ?? 'beats';
+      // In The session every ancestor of a kept card is kept, so a parent is
+      // always present by the time its child is reached — the tree arrives
+      // whole. Before it begins walks up to the nearest ancestor that was
+      // carried into the same section, or none.
+      let parent = null;
+      for (let cur = byId.get(i.parent_id), d = 0; cur && d < 50; cur = byId.get(cur.parent_id), d++) {
+        if (newIdOf.has(cur.id) && sectionOf.get(cur.id) === section) { parent = newIdOf.get(cur.id); break; }
+        if (i.section !== 'prep') break;
+      }
       const key = `${section}:${parent ?? 'root'}`;
       pos[key] = (pos[key] ?? -1) + 1;
       const row = await client.query(
@@ -7812,6 +8089,7 @@ app.post('/api/campaigns/:campaignId/sessions/:sessionId/generate-next', require
         [campaignId, made.id, parent, section, i.title, i.body, i.state, pos[key]],
       );
       newIdOf.set(i.id, row.rows[0].id);
+      sectionOf.set(i.id, section);
       carried += 1;
     }
 
@@ -8104,7 +8382,11 @@ app.get('/api/homebrew', requireRole(['dm', 'admin']), async (req, res) => {
       `SELECT e.id, e.kind, e.name, e.status, e.data, e.balance_note, e.based_on,
               e.created_at, e.updated_at,
               COALESCE(json_agg(json_build_object(
-                'campaign_id', c.id, 'campaign_name', c.name, 'is_public', ch.is_public)
+                'campaign_id', c.id, 'campaign_name', c.name, 'is_public', ch.is_public,
+                'granted_to', COALESCE((SELECT array_agg(g.player_id ORDER BY g.player_id)
+                                          FROM homebrew_grants g
+                                         WHERE g.campaign_id = ch.campaign_id
+                                           AND g.entry_id = ch.entry_id), '{}'))
                 ORDER BY c.name) FILTER (WHERE c.id IS NOT NULL), '[]') AS campaigns
          FROM homebrew_entries e
          LEFT JOIN campaign_homebrew ch ON ch.entry_id = e.id
@@ -8166,26 +8448,68 @@ app.delete('/api/homebrew/:id', requireRole(['dm', 'admin']), async (req, res) =
 });
 
 /**
+ * Which of a campaign's homebrew THIS viewer may read, as SQL over
+ * `campaign_homebrew ch`, and its parameters after the campaign id.
+ *
+ * The DM: everything the campaign uses. A player: what is revealed to the
+ * table, plus what was given to one of their own seats — a gift to one
+ * character is that character's to read, and nobody else's until revealed.
+ * Shared by every route that hands homebrew to a reader, so the cross-link
+ * index, the sheet's spell picker and the gift list cannot disagree.
+ */
+async function homebrewReadable(campaignId, userId, role) {
+  const isDM = await isCampaignDm(campaignId, userId, role);
+  // Who it was given to: every seat for the DM, only the reader's own seats
+  // for a player — what was given to somebody else is not theirs to know.
+  const grantedTo = (seatFilter) => `COALESCE((SELECT array_agg(g.player_id ORDER BY g.player_id)
+                                       FROM homebrew_grants g
+                                      WHERE g.campaign_id = ch.campaign_id
+                                        AND g.entry_id = ch.entry_id ${seatFilter}), '{}')`;
+  if (isDM) return { isDM, where: '', granted: 'false', grantedTo: grantedTo(''), params: [] };
+  const seats = await mySeats(campaignId, userId);
+  const mine = `EXISTS (SELECT 1 FROM homebrew_grants g
+                         WHERE g.campaign_id = ch.campaign_id AND g.entry_id = ch.entry_id
+                           AND g.player_id = ANY($2::int[]))`;
+  return {
+    isDM, where: `AND (ch.is_public = true OR ${mine})`, granted: mine,
+    grantedTo: grantedTo('AND g.player_id = ANY($2::int[])'), params: [seats],
+  };
+}
+
+/**
+ * A row as a player may receive it. A creature is a stat block, and a stat
+ * block has a `dm_notes` field — the DM's notes on running it, which a
+ * revealed creature must not carry to the table.
+ */
+function homebrewForReader(row, isDM) {
+  if (isDM || row.kind !== 'creature' || !row.data) return row;
+  const { dm_notes: _drop, ...data } = row.data;
+  return { ...row, data };
+}
+
+/**
  * The homebrew a campaign uses. The DM gets everything it uses, with what is
- * revealed; a player gets the revealed entries only — filtered here, in SQL —
- * and never the balance note, which is the DM's working notes on the entry.
+ * revealed and who it was given to; a player gets what homebrewReadable
+ * allows — filtered here, in SQL — and never the balance note, which is the
+ * DM's working notes on the entry.
  */
 app.get('/api/campaigns/:campaignId/homebrew', requireAuth, async (req, res) => {
   const { campaignId } = req.params;
   try {
     if (!await canAccessCampaign(campaignId, req.session.userId, req.session.role))
       return res.status(403).json({ error: 'Access denied' });
-    const isDM = await isCampaignDm(campaignId, req.session.userId, req.session.role);
+    const hb = await homebrewReadable(campaignId, req.session.userId, req.session.role);
     const r = await pool.query(
-      `SELECT e.id, e.kind, e.name, e.status, e.data, e.based_on, e.updated_at, ch.is_public
-              ${isDM ? ', e.balance_note' : ''}
+      `SELECT e.id, e.kind, e.name, e.status, e.data, e.based_on, e.updated_at, ch.is_public,
+              ${hb.granted} AS granted, ${hb.grantedTo} AS granted_to
+              ${hb.isDM ? ', e.balance_note' : ''}
          FROM campaign_homebrew ch
          JOIN homebrew_entries e ON e.id = ch.entry_id
-        WHERE ch.campaign_id = $1 ${isDM ? '' : 'AND ch.is_public = true'}
+        WHERE ch.campaign_id = $1 ${hb.where}
         ORDER BY e.kind, e.name`,
-      [campaignId],
+      [campaignId, ...hb.params],
     );
-    res.json(r.rows);
+    res.json(r.rows.map((row) => homebrewForReader(row, hb.isDM)));
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -8217,6 +8541,57 @@ app.put('/api/campaigns/:campaignId/homebrew/:entryId', requireRole(['dm', 'admi
     res.json({ used: true, is_public: r.rows[0].is_public });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
+
+/**
+ * Give an entry to one character, or take it back: `{ granted }`.
+ *
+ * Giving implies using: an entry the campaign did not use yet is added to it,
+ * HIDDEN — a gift to one character is not a reveal to the table. Stopping
+ * using an entry takes every gift of it back, by the foreign key onto
+ * campaign_homebrew rather than by anything this route remembers to do.
+ *
+ * The seat must be a real player's in this campaign; the DM's own seat is
+ * not somebody to give things to.
+ */
+app.put('/api/campaigns/:campaignId/homebrew/:entryId/grants/:playerId',
+  requireRole(['dm', 'admin']), async (req, res) => {
+    const { campaignId, entryId, playerId } = req.params;
+    const granted = req.body?.granted !== false;
+    try {
+      if (!await dmOwnsCampaign(campaignId, req.session.userId, req.session.role))
+        return res.status(403).json({ error: 'Access denied' });
+      const own = await pool.query('SELECT 1 FROM homebrew_entries WHERE id=$1 AND user_id=$2',
+        [entryId, req.session.userId]);
+      if (!own.rows.length) return res.status(404).json({ error: 'Not found' });
+      const seat = await pool.query(
+        `SELECT 1 FROM campaign_players
+          WHERE id=$1 AND campaign_id=$2 AND (is_dm_player IS NULL OR is_dm_player = false)`,
+        [playerId, campaignId]);
+      if (!seat.rows.length) return res.status(404).json({ error: 'No such player in this campaign' });
+
+      if (granted) {
+        await pool.query(
+          `INSERT INTO campaign_homebrew (campaign_id, entry_id, is_public) VALUES ($1,$2,false)
+           ON CONFLICT (campaign_id, entry_id) DO NOTHING`, [campaignId, entryId]);
+        await pool.query(
+          `INSERT INTO homebrew_grants (campaign_id, entry_id, player_id) VALUES ($1,$2,$3)
+           ON CONFLICT DO NOTHING`, [campaignId, entryId, playerId]);
+      } else {
+        await pool.query(
+          'DELETE FROM homebrew_grants WHERE campaign_id=$1 AND entry_id=$2 AND player_id=$3',
+          [campaignId, entryId, playerId]);
+      }
+      const r = await pool.query(
+        `SELECT ch.is_public,
+                COALESCE((SELECT array_agg(g.player_id ORDER BY g.player_id) FROM homebrew_grants g
+                           WHERE g.campaign_id = ch.campaign_id AND g.entry_id = ch.entry_id),
+                         '{}') AS granted_to
+           FROM campaign_homebrew ch WHERE ch.campaign_id=$1 AND ch.entry_id=$2`,
+        [campaignId, entryId]);
+      res.json({ used: !!r.rows.length, is_public: r.rows[0]?.is_public ?? false,
+        granted_to: r.rows[0]?.granted_to ?? [] });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
 
 // ─── Campaign backlog ("pendings") ───────────────────────────────────────────
 //
@@ -9848,6 +10223,16 @@ app.post('/api/campaigns/import', requireRole(['dm']), async (req, res) => {
   const { campaign, players = [], locations = [], npcs = [], cross_connections = [], journey_maps = [], dm_timelines = [], party_events = [], campaign_diary = [], campaign_journal = [], sessions = [], surveys = [], pendings = [], character_paths = [] } = bundle;
   if (!campaign?.name || !String(campaign.name).trim()) return res.status(400).json({ error: 'Missing campaign name' });
   const name = String(campaign.name).trim();
+  {
+    // Every timeline in the file, checked before anything is written.
+    const missing = eventsWithoutLocation([
+      ...(Array.isArray(dm_timelines) ? dm_timelines : []).map((t) => [`DM: ${t?.name ?? 'timeline'}`, t?.entries]),
+      ...(Array.isArray(players) ? players : []).flatMap((p) => (Array.isArray(p?.timelines) ? p.timelines : [])
+        .map((t) => [`${p?.player_name ?? 'player'}: ${t?.name ?? 'timeline'}`, t?.entries])),
+      ['Party timeline', party_events],
+    ]);
+    if (missing.length) return refuseEventsWithoutLocation(res, missing);
+  }
 
   /*
    * `?replace=<id>` restores this file IN PLACE of an existing campaign: that
@@ -9878,8 +10263,8 @@ app.post('/api/campaigns/import', requireRole(['dm']), async (req, res) => {
       }
     }
 
-    // After the replaced one is trashed, so replacing "Leruhy" with a file
-    // called "Leruhy" is not refused for clashing with itself.
+    // After the replaced one is trashed, so replacing "Greyhollow" with a file
+    // called "Greyhollow" is not refused for clashing with itself.
     if (await campaignNameTaken(client, req.session.userId, name)) {
       const suggestion = await freeCampaignName(client, req.session.userId, name);
       await client.query('ROLLBACK');
@@ -10157,7 +10542,7 @@ app.post('/api/campaigns/import', requireRole(['dm']), async (req, res) => {
      * A timeline actor, from its name in the file to its id here — or NULL
      * when it does not resolve, and the caller drops it.
      *
-     * It used to return the token unchanged, which stored `npc_Grathul`
+     * It used to return the token unchanged, which stored `npc_Borgun`
      * where an `npc_<id>` belongs: a row that parses to NaN wherever actors
      * are read. A full export never triggered it, because every name it
      * carries is also in the file. A partial one — timelines without their
@@ -10195,7 +10580,12 @@ app.post('/api/campaigns/import', requireRole(['dm']), async (req, res) => {
         );
         const tlId = tlRes.rows[0].id;
         for (const e of (tl.entries || [])) {
-          const playerIds = (e.player_id_refs || []).map(resolveToken).filter(Boolean);
+          const resolved = (e.player_id_refs || []).map(resolveToken).filter(Boolean);
+          // Nobody left on it — every actor named someone this file does not
+          // carry — and the Timeline would never draw it (it draws an event
+          // by its people). It falls to the timeline's owner instead, as a
+          // timeline-file import and a new event already do.
+          const playerIds = resolved.length ? resolved : [`self_${playerId}`];
           await client.query(
             `INSERT INTO player_timeline_entries
                (campaign_id, player_id, timeline_id, created_by, title, description, location, year, day_of_year, duration_days, player_ids, visible_to_players)
@@ -10234,10 +10624,14 @@ app.post('/api/campaigns/import', requireRole(['dm']), async (req, res) => {
         for (const e of (tl.entries || [])) {
           // dm_self is a legacy token for the DM's own player row; all other tokens
           // are resolved via the shared resolveToken helper (full maps now available).
-          const playerIds = (e.player_id_refs || []).map(tok => {
+          const resolved = (e.player_id_refs || []).map(tok => {
             if (tok === 'dm_self') return `self_${dmPlayerId}`;
             return resolveToken(tok);
           }).filter(Boolean);   // an actor that did not resolve is dropped, not stored as NULL
+          // Nobody left — say a World Timeline event about the party, from a
+          // file without the players — and it would be saved but never drawn.
+          // It goes to the DM: place and date kept, who was there lost.
+          const playerIds = resolved.length ? resolved : [`self_${dmPlayerId}`];
           await client.query(
             `INSERT INTO player_timeline_entries
                (campaign_id, player_id, timeline_id, created_by, title, description, location, year, day_of_year, duration_days, player_ids, visible_to_players)
@@ -11244,7 +11638,7 @@ async function initializeDatabase() {
      * Migrate: a character's name is unique within its campaign,
      * case-insensitively — the third table to get this rule, after locations
      * and NPCs, and for the same reason. The bundle refers to a player by
-     * NAME, so two seats called "Davin" collapse into one on import, taking
+     * NAME, so two seats called "Tomas" collapse into one on import, taking
      * their inventory, diary and timelines with them.
      *
      * Across campaigns a name is free: the same character may be played in
@@ -11867,6 +12261,23 @@ async function initializeDatabase() {
         PRIMARY KEY (campaign_id, entry_id)
       );
     `);
+    /*
+     * Homebrew given to one character — a spell into their list, a gift.
+     * Keyed onto campaign_homebrew, not onto the entry alone: a gift only
+     * exists inside a campaign that uses the entry, and when the campaign
+     * stops using it the cascade takes every gift back with it.
+     */
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS homebrew_grants (
+        campaign_id INTEGER NOT NULL,
+        entry_id    INTEGER NOT NULL,
+        player_id   INTEGER NOT NULL REFERENCES campaign_players(id) ON DELETE CASCADE,
+        granted_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (campaign_id, entry_id, player_id),
+        FOREIGN KEY (campaign_id, entry_id)
+          REFERENCES campaign_homebrew(campaign_id, entry_id) ON DELETE CASCADE
+      );
+    `);
 
     /**
      * Campaign surveys — asking the table how the campaign is going.
@@ -12067,7 +12478,7 @@ async function initializeDatabase() {
      * One player who may read a DM-only entry.
      *
      * A refinement of dm_only rather than a replacement: public is
-     * dm_only=false, hidden is dm_only with no one here, and "just for Iris"
+     * dm_only=false, hidden is dm_only with no one here, and "just for Lark"
      * is dm_only with her seat here. Every query written against dm_only
      * before this column existed therefore treats a one-player entry as
      * hidden — anything that forgets about it fails closed, not open.
@@ -12406,7 +12817,7 @@ async function initializeDatabase() {
      * Migrate: NPC names unique per campaign, case-insensitively.
      *
      * The table already had UNIQUE (campaign_id, name), which is exact —
-     * "Grathul" and "grathul" could both exist and then resolve
+     * "Borgun" and "borgun" could both exist and then resolve
      * unpredictably, since every lookup that matters (the bundle's NPC refs,
      * the cross-connection refs, the `[[Name]]` index) keys on the NAME.
      * Locations settled this long ago with a LOWER(name) index; this brings
@@ -12699,6 +13110,7 @@ async function initializeDatabase() {
       // when listing which campaigns use one (the PK already serves campaign).
       ['idx_homebrew_user_kind',           'homebrew_entries(user_id, kind)'],
       ['idx_campaign_homebrew_entry',      'campaign_homebrew(entry_id)'],
+      ['idx_homebrew_grants_player',       'homebrew_grants(player_id)'],
       ['idx_pde_campaign_player',          'player_diary_entries(campaign_id, player_id)'],
 
       // PC sheets — read on every sheet load.

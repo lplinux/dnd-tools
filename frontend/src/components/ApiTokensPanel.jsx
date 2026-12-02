@@ -24,6 +24,7 @@ import { Button, FormField } from '@/components/ui';
 import { useToast } from '@/hooks/useToast';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import { tokensApi } from '@/api/tokens';
+import { copyText } from '@/utils/copyText';
 
 const INPUT = 'w-full bg-surface border border-border rounded-sm px-2 py-1.5 text-sm text-text';
 
@@ -93,11 +94,8 @@ export default function ApiTokensPanel() {
           <div className="flex gap-2 items-center">
             <code className="flex-1 min-w-0 truncate bg-surface border border-border rounded-sm
                              px-2 py-1.5 text-[0.7rem] text-text">{fresh}</code>
-            <Button variant="accent" onClick={() => {
-              navigator.clipboard?.writeText(fresh).then(
-                () => toast('Copied.'),
-                () => toast('Could not copy — select it by hand.'),
-              );
+            <Button variant="accent" onClick={async () => {
+              toast(await copyText(fresh) ? 'Copied.' : 'Could not copy — select it by hand.');
             }}>
               <Copy size={12} className="inline mr-1" />Copy
             </Button>

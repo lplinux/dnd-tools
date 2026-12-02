@@ -11,16 +11,16 @@ function atDate(iso, fn) {
 
 describe('slugify', () => {
   it('lowercases and hyphenates', () => {
-    expect(slugify('The Last Performance')).toBe('the-last-performance');
+    expect(slugify('The Long Night')).toBe('the-long-night');
   });
 
   it('strips accents rather than dropping the letters', () => {
-    expect(slugify('Ailyssë')).toBe('ailysse');
-    expect(slugify('Euphrosynth Lurlián')).toBe('euphrosynth-lurlian');
+    expect(slugify('Mirellë')).toBe('mirelle');
+    expect(slugify('Theodora Valdés')).toBe('theodora-valdes');
   });
 
   it('collapses punctuation and trims stray hyphens', () => {
-    expect(slugify("Teudis' Journal — vol. 2")).toBe('teudis-journal-vol-2');
+    expect(slugify("Corwin' Journal — vol. 2")).toBe('corwin-journal-vol-2');
     expect(slugify('  ...weird...  ')).toBe('weird');
   });
 
@@ -36,17 +36,17 @@ describe('slugify', () => {
 describe('bundleFilename', () => {
   it('matches the documented shape', () => {
     atDate('2026-10-02T12:00:00', () => {
-      expect(bundleFilename({ module: 'campaign', name: 'The Last Performance' }))
-        .toBe('campaign-the-last-performance-2026-10-02.json');
-      expect(bundleFilename({ module: 'character', campaign: 'Leruhy', name: 'Teudis' }))
-        .toBe('character-leruhy-teudis-2026-10-02.json');
+      expect(bundleFilename({ module: 'campaign', name: 'The Long Night' }))
+        .toBe('campaign-the-long-night-2026-10-02.json');
+      expect(bundleFilename({ module: 'character', campaign: 'Greyhollow', name: 'Corwin' }))
+        .toBe('character-greyhollow-corwin-2026-10-02.json');
     });
   });
 
   it('omits parts that are missing instead of leaving double hyphens', () => {
     atDate('2026-10-02T12:00:00', () => {
-      expect(bundleFilename({ module: 'campaign-diary', campaign: 'Leruhy' }))
-        .toBe('campaign-diary-leruhy-2026-10-02.json');
+      expect(bundleFilename({ module: 'campaign-diary', campaign: 'Greyhollow' }))
+        .toBe('campaign-diary-greyhollow-2026-10-02.json');
       expect(bundleFilename({ module: 'timeline', campaign: null, name: 'Macro' }))
         .toBe('timeline-macro-2026-10-02.json');
     });

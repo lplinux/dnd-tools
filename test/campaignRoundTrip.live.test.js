@@ -119,16 +119,16 @@ describe.skipIf(!DSN)('campaign bundle round-trip', () => {
     const openLoc = await mkLoc('Hollow Keep', true);
     const hiddenLoc = await mkLoc('The Undervault', false);
 
-    await dm.req('POST', `/campaigns/${cid}/npcs`, { names: 'Grathul, Silent One, Toll Keeper' });
+    await dm.req('POST', `/campaigns/${cid}/npcs`, { names: 'Borgun, Silent One, Toll Keeper' });
     const npcRows = (await dm.req('GET', `/campaigns/${cid}/npcs`)).body;
     const npcId = Object.fromEntries(npcRows.map((n) => [n.name, n.id]));
 
-    await dm.req('PUT', `/campaigns/${cid}/npcs/${npcId.Grathul}`, {
-      name: 'Grathul', description: 'A scarred orc smith.',
+    await dm.req('PUT', `/campaigns/${cid}/npcs/${npcId.Borgun}`, {
+      name: 'Borgun', description: 'A scarred orc smith.',
       public_info: 'Sold the party a blade.', private_info: 'SECRET informant.',
       current_location_id: hiddenLoc,          // public NPC in a HIDDEN place
     });
-    await dm.req('PATCH', `/campaigns/${cid}/npcs/${npcId.Grathul}/visibility`);
+    await dm.req('PATCH', `/campaigns/${cid}/npcs/${npcId.Borgun}/visibility`);
     // The other half of the location rule: an NPC somewhere PUBLIC, whose
     // whereabouts a player is allowed to know.
     await dm.req('PUT', `/campaigns/${cid}/npcs/${npcId['Toll Keeper']}`, {
@@ -184,7 +184,7 @@ describe.skipIf(!DSN)('campaign bundle round-trip', () => {
   });
 
   it('carries every NPC field', () => {
-    const g = bundle.npcs.find((n) => n.name === 'Grathul');
+    const g = bundle.npcs.find((n) => n.name === 'Borgun');
     expect(g).toMatchObject({
       description: 'A scarred orc smith.',
       public_info: 'Sold the party a blade.',
@@ -245,7 +245,7 @@ describe.skipIf(!DSN)('campaign bundle round-trip', () => {
 
   it('restores the NPC fields', async () => {
     const [g] = await rows(
-      'SELECT * FROM campaign_npcs WHERE campaign_id=$1 AND name=$2', [imported, 'Grathul'],
+      'SELECT * FROM campaign_npcs WHERE campaign_id=$1 AND name=$2', [imported, 'Borgun'],
     );
     expect(g.description).toBe('A scarred orc smith.');
     expect(g.private_info).toBe('SECRET informant.');
@@ -263,7 +263,7 @@ describe.skipIf(!DSN)('campaign bundle round-trip', () => {
     const [g] = await rows(
       `SELECT n.current_location_id, l.name, l.is_public, l.campaign_id
          FROM campaign_npcs n JOIN campaign_locations l ON l.id = n.current_location_id
-        WHERE n.campaign_id=$1 AND n.name=$2`, [imported, 'Grathul'],
+        WHERE n.campaign_id=$1 AND n.name=$2`, [imported, 'Borgun'],
     );
     expect(g.name).toBe('The Undervault');
     expect(g.campaign_id).toBe(imported);
@@ -346,7 +346,7 @@ describe.skipIf(!DSN)('campaign bundle round-trip', () => {
     await pl.req('POST', '/auth/login', { username: 'rt_player', password: 'roundtrip-pw' });
     const seen = (await pl.req('GET', `/campaigns/${imported}/npcs`)).body;
 
-    expect(seen.map((n) => n.name)).toEqual(['Grathul']);
+    expect(seen.map((n) => n.name)).toEqual(['Borgun']);
     const g = seen[0];
     expect(g.private_info).toBeUndefined();
     // He is visible; the place he stands in is not — so neither name nor id.

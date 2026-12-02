@@ -249,7 +249,7 @@ describe('what the player is shown', () => {
 
   it('dismissing is not answering', () => {
     /*
-     * "Not now" is per browser and per run, so it comes back next session
+     * "Not now" is per browser and per run, so it comes back next sign-in
      * — and it must not touch the DM's "who has answered" list, which is
      * why it is localStorage rather than a request.
      */
@@ -359,11 +359,12 @@ describe('a link the DM can send', () => {
     /*
      * navigator.clipboard exists only in a secure context. Over plain HTTP
      * on a LAN address it is undefined, and a button that silently does
-     * nothing is worse than none — so the URL is always visible and Copy
-     * falls back to selecting it.
+     * nothing is worse than none — so Copy goes through copyText, which
+     * falls back to execCommand there, and only if that fails too selects
+     * the always-visible URL.
      */
     const share = src('frontend/src/pages/Surveys/ShareLink.jsx');
-    expect(share).toMatch(/if \(!navigator\.clipboard\?\.writeText\) throw/);
+    expect(share).toMatch(/if \(!await copyText\(url\)\) throw/);
     expect(share).toMatch(/ref\.current\?\.select\(\)/);
     expect(share).toMatch(/readOnly/);
   });
@@ -510,5 +511,32 @@ describe('resetting a survey', () => {
 
   it('and the button only appears once there is something to clear', () => {
     expect(panel).toMatch(/\{Number\(s\.run_count\) > 0 && \(\s*\n\s*<Button variant="ghost" onClick=\{\(\) => reset\(s\)\}/);
+  });
+});
+
+describe('results show each answer, score and comment together', () => {
+  /*
+   * Only comments came back before, so a score without a comment was never
+   * shown, and a comment never showed the number it explained — the DM
+   * could not read what each player actually answered.
+   */
+  const results = route("app.get('/api/campaigns/:campaignId/surveys/:surveyId/results'");
+
+  it('every answer with a score OR a comment, with its score', () => {
+    expect(results).toMatch(/SELECT a\.question_id, p\.run_id, a\.score, NULLIF\(a\.comment, ''\) AS comment, cp\.player_name/);
+    expect(results).toMatch(/a\.score IS NOT NULL OR \(a\.comment IS NOT NULL AND a\.comment <> ''\)/);
+    expect(results).toMatch(/answers: answers\.rows/);
+  });
+
+  it('an anonymous survey is not ordered by who answered first', () => {
+    // That order matches the attendance list and would give the names back.
+    expect(results).toMatch(/survey\.anonymous\s+\? 'a\.score DESC NULLS LAST, a\.comment ASC NULLS LAST'/);
+  });
+
+  it('the page shows the score beside each answer', () => {
+    const page = src('frontend/src/pages/Surveys/SurveyResults.jsx');
+    expect(page).toMatch(/answers = \[\]/);
+    expect(page).toMatch(/TONE\[toneOf\(a\.score, q\)\]/);
+    expect(page).toMatch(/No comment\./);
   });
 });

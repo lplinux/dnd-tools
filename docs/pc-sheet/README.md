@@ -103,7 +103,7 @@ Two lists, and the split is the whole design.
 
 **Granted items** are magic items the DM assigned from their **Item Cards** library. The card is a
 reusable *template*; the row in an inventory is its one *instance*. An item card can be used in
-any number of campaigns but **only once within a campaign** — grant the Sword of Kas in Leruhy and
+any number of campaigns but **only once within a campaign** — grant the Sword of Kas in Greyhollow and
 it cannot be granted again there until it is removed, though the same card is still free to appear
 in a different campaign. There is no quantity: these are artifacts, not stock.
 
