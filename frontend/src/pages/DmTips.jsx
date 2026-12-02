@@ -46,6 +46,8 @@ const WHERE = [
     'Only you, or the table by share link'],
   ['A spell or creature of your own, or a magic item', '🧪 Homebrew — then tick the campaigns that use it',
     'Only you, until you reveal it in a campaign'],
+  ['Something homebrew for one character only — a spell they learned, a gift',
+    '🧪 Homebrew → Given to (or their sheet’s 🎒 Inventory → ✨ Gifts)', 'You and that player'],
   ['Stat blocks to read during a fight', 'Manage Campaigns → ⚔ Encounter — line them up, keys 1–9 to switch',
     'Only you'],
   ['How the players feel the game is going', 'Manage Campaigns → 📊 Surveys',
@@ -86,7 +88,7 @@ const FLOW = [
   ['Play', 'Move cards through In preparation → Ready → On-going → Done or Skipped. A parent’s state carries its sub-cards. Anything still on-going shows under Still running in the next sessions until you finish it where it lives.'],
   ['Write it down', 'Add what actually happened under What happened, during or straight after.'],
   ['Share discoveries', 'From What happened, 📖 To journal copies the cards you pick into the Journal — hidden by default, or for everyone, or for one player.'],
-  ['Close the session', 'Mark it ✓ Played. It asks for the in-world date and offers to generate the next session: live cards carry forward, and What happened becomes the recap to read aloud.'],
+  ['Close the session', 'Mark it ✓ Played. It asks for the in-world date and offers to generate the next session: live cards carry forward — from Before it begins, what is still in preparation stays there, ready and on-going move into The session, done and skipped stay behind — and What happened becomes the recap to read aloud.'],
   ['Tell the story', 'Write the 📔 Campaign Diary entry from What happened, then Publish it.'],
   ['Keep the world straight', 'Add the dated events to the 📜 Timeline, reveal the NPCs they met, make the places they found public.'],
 ];

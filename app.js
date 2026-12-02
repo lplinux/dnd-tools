@@ -6285,7 +6285,77 @@ async function sessionOnGoing(campaignId, session) {
       ORDER BY s.session_no ASC NULLS LAST, s.session_date ASC NULLS LAST, i.position ASC, i.id ASC`,
     [campaignId, session.id, session.session_no, session.session_date],
   );
-  return r.rows;
+  if (!r.rows.length) return r.rows;
+
+  /*
+   * ONE ROW PER THREAD, not one per session it passed through. Generate
+   * next session copies every live card forward, on-going ones included —
+   * it has to, or the ready sub-beats under an on-going thread would be
+   * left behind — and the original stays on-going where it was. Without
+   * this, a thread carried through three sessions shows three times, and
+   * marking the newest done leaves the older two running.
+   *
+   * A card is superseded when a LATER session, up to and including this
+   * one, holds a card with the same title path (its title and its
+   * ancestors' titles): that later card is where the thread lives now,
+   * whatever its state. Matched on content rather than a stored link
+   * because the campaign bundle carries no item ids, so a link would not
+   * survive an export — and because the copies already made have none.
+   * The body is left out of the match: it is the part a DM edits as the
+   * thread moves on. An untitled card is never superseded; an empty path
+   * would match every other untitled card.
+   *
+   * The later card may have LOST ancestors on the way: Before it begins is
+   * carried card by card, so an on-going card under an in-preparation one
+   * arrives in The session as a root. So the end of the path counts too —
+   * "Prep › Thread" is superseded by a later "Thread".
+   *
+   * The session being VIEWED counts only once the thread is settled there.
+   * Generating it copied every on-going thread into it, so letting any copy
+   * there supersede emptied Still running on exactly the session being
+   * prepared — the one it exists for. A copy here hides the thread when it
+   * is marked done or skipped: finished at this table, so no longer running.
+   */
+  const all = await pool.query(
+    `SELECT i.id, i.session_id, i.parent_id, i.title, i.state
+       FROM campaign_session_items i
+       JOIN campaign_sessions s ON s.id = i.session_id
+      WHERE i.campaign_id = $1
+        AND (
+          COALESCE(s.session_no, 2147483647), COALESCE(s.session_date, '9999-12-31'::date), s.id
+        ) <= (
+          COALESCE($3::int, 2147483647), COALESCE($4::date, '9999-12-31'::date), $2::int
+        )`,
+    [campaignId, session.id, session.session_no, session.session_date],
+  );
+  const byId = new Map(all.rows.map((i) => [i.id, i]));
+  const norm = (t) => String(t ?? '').trim().toLowerCase();
+  const pathOf = (i) => {
+    const parts = [];
+    let cur = i;
+    for (let d = 0; cur && d < 50; d++) { parts.unshift(norm(cur.title)); cur = byId.get(cur.parent_id); }
+    return parts.join('\u0000');
+  };
+  // Where each session sits in the campaign's order — the same key the
+  // query above sorts by, so "later" means what it means everywhere else.
+  const sess = await pool.query(
+    `SELECT id FROM campaign_sessions WHERE campaign_id = $1
+      ORDER BY session_no ASC NULLS LAST, session_date ASC NULLS LAST, id ASC`, [campaignId]);
+  const rank = new Map(sess.rows.map((s, n) => [s.id, n]));
+  const latest = new Map();   // title path → the latest rank holding it
+  for (const i of all.rows) {
+    if (!norm(i.title)) continue;
+    if (String(i.session_id) === String(session.id) && i.state !== 'done' && i.state !== 'skipped') continue;
+    const p = pathOf(i);
+    latest.set(p, Math.max(latest.get(p) ?? -1, rank.get(i.session_id) ?? -1));
+  }
+  const newestFor = (i) => {
+    const parts = pathOf(byId.get(i.id) ?? i).split('\u0000');
+    let best = -1;
+    for (let k = 0; k < parts.length; k++) best = Math.max(best, latest.get(parts.slice(k).join('\u0000')) ?? -1);
+    return best;
+  };
+  return r.rows.filter((i) => !norm(i.title) || newestFor(i) <= (rank.get(i.session_id) ?? -1));
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
@@ -7883,6 +7953,13 @@ app.post('/api/campaigns/:campaignId/sessions/:sessionId/generate-next', require
      *
      * Finished LEAVES are still dropped. Only the connective tissue between
      * a root and something still live earns its place.
+     *
+     * BEFORE IT BEGINS GOES CARD BY CARD instead, by the DM's own rule: what
+     * is still in preparation stays prep, what is ready or on-going is now
+     * part of the session, and what is done or skipped is finished work that
+     * stays behind — as a parent too, so no tree rule applies there. A card
+     * nests under its nearest carried ancestor when both land in the same
+     * section, and starts a tree of its own otherwise.
      */
     const forward = (i) => i.section === 'prep' || i.section === 'beats';
     const byId = new Map(items.map((i) => [i.id, i]));
@@ -7892,6 +7969,7 @@ app.post('/api/campaigns/:campaignId/sessions/:sessionId/generate-next', require
     for (const i of items) {
       if (!carries(i)) continue;
       keep.add(i.id);
+      if (i.section === 'prep') continue;   // card by card: no ancestors
       // Walk up. Bounded, because parent_id is a tree by construction only.
       let cur = byId.get(i.parent_id);
       for (let d = 0; cur && forward(cur) && d < 50; d++) {
@@ -7916,13 +7994,14 @@ app.post('/api/campaigns/:campaignId/sessions/:sessionId/generate-next', require
     };
     const sectionOfTree = new Map();
     for (const i of items) {
-      if (!keep.has(i.id) || !carries(i)) continue;
+      if (!keep.has(i.id) || !carries(i) || i.section === 'prep') continue;
       const root = rootOf(i);
       if (CARRY[i.state] === 'beats') sectionOfTree.set(root, 'beats');
       else if (!sectionOfTree.has(root)) sectionOfTree.set(root, 'prep');
     }
 
     const newIdOf = new Map();
+    const sectionOf = new Map();   // old id → the section its copy landed in
     const pos = {};
     let carried = 0;
     const ordered = [];
@@ -7933,10 +8012,18 @@ app.post('/api/campaigns/:campaignId/sessions/:sessionId/generate-next', require
 
     for (const i of ordered) {
       if (!keep.has(i.id)) continue;
-      const section = sectionOfTree.get(rootOf(i)) ?? CARRY[i.state] ?? 'beats';
-      // Every ancestor of a kept card is kept, so a parent is always
-      // present by the time its child is reached — the tree arrives whole.
-      const parent = newIdOf.get(i.parent_id) ?? null;
+      const section = i.section === 'prep'
+        ? CARRY[i.state]
+        : sectionOfTree.get(rootOf(i)) ?? CARRY[i.state] ?? 'beats';
+      // In The session every ancestor of a kept card is kept, so a parent is
+      // always present by the time its child is reached — the tree arrives
+      // whole. Before it begins walks up to the nearest ancestor that was
+      // carried into the same section, or none.
+      let parent = null;
+      for (let cur = byId.get(i.parent_id), d = 0; cur && d < 50; cur = byId.get(cur.parent_id), d++) {
+        if (newIdOf.has(cur.id) && sectionOf.get(cur.id) === section) { parent = newIdOf.get(cur.id); break; }
+        if (i.section !== 'prep') break;
+      }
       const key = `${section}:${parent ?? 'root'}`;
       pos[key] = (pos[key] ?? -1) + 1;
       const row = await client.query(
@@ -7946,6 +8033,7 @@ app.post('/api/campaigns/:campaignId/sessions/:sessionId/generate-next', require
         [campaignId, made.id, parent, section, i.title, i.body, i.state, pos[key]],
       );
       newIdOf.set(i.id, row.rows[0].id);
+      sectionOf.set(i.id, section);
       carried += 1;
     }
 
