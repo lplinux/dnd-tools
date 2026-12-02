@@ -16,7 +16,7 @@ import { forwardRef, useImperativeHandle, useLayoutEffect, useMemo, useRef, useS
 import { useTheme } from '@/hooks/useTheme';
 import { absDay, fromAbsDay, formatDate, formatDuration, gregDaysInYear } from '@/data/calendar';
 import {
-  buildSegments, segTotalH, dayY, yToAbsDay, buildDateMarks, SIDE_W, HEADER_H, R, GSPC, MAX_PPD,
+  buildSegments, segTotalH, dayY, yToAbsDay, buildDateMarks, drawnView, SIDE_W, HEADER_H, R, GSPC, MAX_PPD,
 } from './layout';
 import { darken, WrappedText, PieSlices } from './svgUtils';
 import { useCoarsePointer } from '@/hooks/useCoarsePointer';
@@ -81,14 +81,14 @@ const TimelineCanvas = forwardRef(function TimelineCanvas({ tl, onEventClick, re
   );
   const visPlayers = players.filter((p) => !effHidden.has(p.id));
 
-  const dispLocs = useMemo(() => {
-    const withEvents = new Set(events.map((e) => e.location));
-    let d = visibleLocs.filter((l) => withEvents.has(l));
-    if (!d.length) d = visibleLocs.length ? visibleLocs : displayedLocs;
-    return d;
-  }, [events, visibleLocs, displayedLocs]);
+  // Columns and the date axis follow what is DRAWN — the player filters
+  // included — not every event. See drawnView.
+  const { dispLocs, spanEvents } = useMemo(
+    () => drawnView({ events, players, hiddenPlayers, soloPlayerId, visibleLocs, displayedLocs }),
+    [events, players, hiddenPlayers, soloPlayerId, visibleLocs, displayedLocs],
+  );
 
-  const segments = useMemo(() => buildSegments(events, ppd, calType), [events, ppd, calType]);
+  const segments = useMemo(() => buildSegments(spanEvents, ppd, calType), [spanEvents, ppd, calType]);
   const totalH = Math.max(1, segTotalH(segments, ppd));
   const marks = useMemo(() => buildDateMarks(segments, ppd, calType), [segments, ppd, calType]);
 
@@ -171,7 +171,7 @@ const TimelineCanvas = forwardRef(function TimelineCanvas({ tl, onEventClick, re
 
   // ── Drag-to-reschedule ──
   function onCircleDown(ev, e) {
-    if (readOnly || e.button !== 0) return;
+    if (readOnly || ev.readOnly || e.button !== 0) return; // World events are the DM's
     // Pointer capture instead of window listeners. The window pair existed only
     // to keep tracking once the cursor left the circle; capture does that
     // natively, releases on unmount, and — the reason it matters here — delivers

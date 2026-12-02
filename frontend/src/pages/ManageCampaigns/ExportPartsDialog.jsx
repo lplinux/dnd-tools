@@ -20,7 +20,7 @@ import { useToast } from '@/hooks/useToast';
 
 const GROUPS = [
   { id: 'world',   title: 'The world',      blurb: 'What a new table or a new edition can reuse.' },
-  { id: 'table',   title: 'This table',     blurb: 'The players and what each of them carries.' },
+  { id: 'table',   title: 'This table',     blurb: 'These players, what each of them carries, and what you prepared for this run.' },
   { id: 'history', title: 'What happened',  blurb: 'The record of this group playing it.' },
 ];
 

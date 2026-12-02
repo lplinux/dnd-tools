@@ -187,3 +187,32 @@ export function buildDateMarks(segments, ppd, calType) {
   for (const seg of segments) marks.push(...buildRangeMarks(seg.minA, seg.maxA, ppd, calType));
   return marks;
 }
+
+/**
+ * What the canvas actually draws, given the view filters: the columns, and
+ * the events in them.
+ *
+ * An event is drawn when at least one of its actors is a known, visible
+ * player (the eye toggles, or Solo), and its location is a visible column.
+ * Columns are the visible locations that hold such an event — so hiding a
+ * player, or soloing one, also drops the places only the others went, and
+ * the dates only they were around for. Before, the columns and the date
+ * axis were built from every event, so a filtered timeline kept the full
+ * width and height of the unfiltered one, mostly empty.
+ *
+ * Nothing drawn falls back to every visible column and every event's span,
+ * so hiding everyone leaves an empty grid rather than one jumping to a
+ * default year.
+ */
+export function drawnView({ events, players, hiddenPlayers, soloPlayerId, visibleLocs, displayedLocs }) {
+  const shown = new Set(players
+    .filter((p) => (soloPlayerId != null ? p.id === soloPlayerId : !hiddenPlayers?.has(p.id)))
+    .map((p) => p.id));
+  const withActor = events.filter((e) => (e.playerIds || []).some((id) => shown.has(id)));
+  const used = new Set(withActor.map((e) => e.location));
+  let locs = visibleLocs.filter((l) => used.has(l));
+  if (!locs.length) locs = visibleLocs.length ? visibleLocs : displayedLocs;
+  const inCols = new Set(locs);
+  const drawn = withActor.filter((e) => inCols.has(e.location));
+  return { dispLocs: locs, drawn, spanEvents: drawn.length ? drawn : events };
+}

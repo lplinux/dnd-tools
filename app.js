@@ -1927,6 +1927,8 @@ app.post('/api/campaigns/:campaignId/import/timeline', requireRole(['dm', 'admin
   const { player_id, timeline_name, events } = req.body;
   if (!player_id) return res.status(400).json({ error: 'A target player is required' });
   if (!Array.isArray(events)) return res.status(400).json({ error: 'events[] required' });
+  const missing = eventsWithoutLocation([[String(timeline_name || 'Imported Timeline').trim(), events]]);
+  if (missing.length) return refuseEventsWithoutLocation(res, missing);
   const client = await pool.connect();
   try {
     if (!await dmOwnsCampaign(req.params.campaignId, req.session.userId, req.session.role))
@@ -2027,10 +2029,51 @@ app.delete('/api/player-timelines/:timelineId', requireAuth, async (req, res) =>
 });
 
 // POST entry into a specific named timeline
+/**
+ * A timeline event's place, trimmed — or null when there is none.
+ *
+ * Required on every create and edit. The Timeline draws one column per
+ * location, so an event with no place has no column and is never drawn: it
+ * was saved, counted, and invisible. The imports refuse such a file too —
+ * see eventsWithoutLocation.
+ */
+const timelineLocation = (v) => String(v ?? '').trim() || null;
+
+/**
+ * The events in an import that have no location, named so the DM can find
+ * them: `"Title" (Timeline name)`. An import with any is refused whole,
+ * before anything is written, rather than restoring events that would never
+ * be drawn — or quietly dropping them, which is losing data.
+ *
+ * `groups` is [[label, events[]], …]: one per timeline in the file.
+ */
+function eventsWithoutLocation(groups) {
+  const out = [];
+  for (const [label, events] of groups) {
+    for (const e of Array.isArray(events) ? events : []) {
+      if (!timelineLocation(e?.location)) out.push(`"${String(e?.title ?? '(untitled)').trim() || '(untitled)'}" (${label})`);
+    }
+  }
+  return out;
+}
+
+/** The 400 for a file with location-less events. Names up to ten. */
+function refuseEventsWithoutLocation(res, missing) {
+  const shown = missing.slice(0, 10).join(', ');
+  const more = missing.length > 10 ? ` and ${missing.length - 10} more` : '';
+  return res.status(400).json({
+    error: `Not imported: ${missing.length} timeline event${missing.length === 1 ? ' has' : 's have'} no location — ${shown}${more}. `
+      + 'Every event needs one to be drawn. Add a "location" to each in the file and import again.',
+    events_without_location: missing,
+  });
+}
+
 app.post('/api/player-timelines/:timelineId/entries', requireAuth, async (req, res) => {
   const { timelineId } = req.params;
-  const { title, description, location, year, day_of_year, duration_days, player_ids } = req.body;
+  const { title, description, year, day_of_year, duration_days, player_ids } = req.body;
+  const location = timelineLocation(req.body.location);
   if (!title) return res.status(400).json({ error: 'Title required' });
+  if (!location) return res.status(400).json({ error: 'Location required' });
   try {
     const tl = await pool.query('SELECT * FROM player_timelines WHERE id=$1', [timelineId]);
     if (!tl.rows.length) return res.status(404).json({ error: 'Timeline not found' });
@@ -2060,7 +2103,9 @@ app.post('/api/player-timelines/:timelineId/entries', requireAuth, async (req, r
 // PUT update entry
 app.put('/api/player-timelines/:timelineId/entries/:entryId', requireAuth, async (req, res) => {
   const { timelineId, entryId } = req.params;
-  const { title, description, location, year, day_of_year, duration_days, player_ids, manual_links } = req.body;
+  const { title, description, year, day_of_year, duration_days, player_ids, manual_links } = req.body;
+  const location = timelineLocation(req.body.location);
+  if (!location) return res.status(400).json({ error: 'Location required' });
   try {
     const tl = await pool.query('SELECT * FROM player_timelines WHERE id=$1', [timelineId]);
     if (!tl.rows.length) return res.status(404).json({ error: 'Not found' });
@@ -2820,7 +2865,9 @@ app.post('/api/timeline-party/:campaignId', requireRole(['dm', 'admin']), async 
 
 app.put('/api/timeline-party/:campaignId/:entryId', requireRole(['dm', 'admin']), async (req, res) => {
   const { campaignId, entryId } = req.params;
-  const { title, description, location, year, day_of_year, duration_days, player_ids, manual_links } = req.body;
+  const { title, description, year, day_of_year, duration_days, player_ids, manual_links } = req.body;
+  const location = timelineLocation(req.body.location);
+  if (!location) return res.status(400).json({ error: 'Location required' });
   try {
     if (!await dmOwnsCampaign(req.params.campaignId, req.session.userId, req.session.role))
       return res.status(403).json({ error: 'Access denied' });
@@ -10176,6 +10223,16 @@ app.post('/api/campaigns/import', requireRole(['dm']), async (req, res) => {
   const { campaign, players = [], locations = [], npcs = [], cross_connections = [], journey_maps = [], dm_timelines = [], party_events = [], campaign_diary = [], campaign_journal = [], sessions = [], surveys = [], pendings = [], character_paths = [] } = bundle;
   if (!campaign?.name || !String(campaign.name).trim()) return res.status(400).json({ error: 'Missing campaign name' });
   const name = String(campaign.name).trim();
+  {
+    // Every timeline in the file, checked before anything is written.
+    const missing = eventsWithoutLocation([
+      ...(Array.isArray(dm_timelines) ? dm_timelines : []).map((t) => [`DM: ${t?.name ?? 'timeline'}`, t?.entries]),
+      ...(Array.isArray(players) ? players : []).flatMap((p) => (Array.isArray(p?.timelines) ? p.timelines : [])
+        .map((t) => [`${p?.player_name ?? 'player'}: ${t?.name ?? 'timeline'}`, t?.entries])),
+      ['Party timeline', party_events],
+    ]);
+    if (missing.length) return refuseEventsWithoutLocation(res, missing);
+  }
 
   /*
    * `?replace=<id>` restores this file IN PLACE of an existing campaign: that
@@ -10523,7 +10580,12 @@ app.post('/api/campaigns/import', requireRole(['dm']), async (req, res) => {
         );
         const tlId = tlRes.rows[0].id;
         for (const e of (tl.entries || [])) {
-          const playerIds = (e.player_id_refs || []).map(resolveToken).filter(Boolean);
+          const resolved = (e.player_id_refs || []).map(resolveToken).filter(Boolean);
+          // Nobody left on it — every actor named someone this file does not
+          // carry — and the Timeline would never draw it (it draws an event
+          // by its people). It falls to the timeline's owner instead, as a
+          // timeline-file import and a new event already do.
+          const playerIds = resolved.length ? resolved : [`self_${playerId}`];
           await client.query(
             `INSERT INTO player_timeline_entries
                (campaign_id, player_id, timeline_id, created_by, title, description, location, year, day_of_year, duration_days, player_ids, visible_to_players)
@@ -10562,10 +10624,14 @@ app.post('/api/campaigns/import', requireRole(['dm']), async (req, res) => {
         for (const e of (tl.entries || [])) {
           // dm_self is a legacy token for the DM's own player row; all other tokens
           // are resolved via the shared resolveToken helper (full maps now available).
-          const playerIds = (e.player_id_refs || []).map(tok => {
+          const resolved = (e.player_id_refs || []).map(tok => {
             if (tok === 'dm_self') return `self_${dmPlayerId}`;
             return resolveToken(tok);
           }).filter(Boolean);   // an actor that did not resolve is dropped, not stored as NULL
+          // Nobody left — say a World Timeline event about the party, from a
+          // file without the players — and it would be saved but never drawn.
+          // It goes to the DM: place and date kept, who was there lost.
+          const playerIds = resolved.length ? resolved : [`self_${dmPlayerId}`];
           await client.query(
             `INSERT INTO player_timeline_entries
                (campaign_id, player_id, timeline_id, created_by, title, description, location, year, day_of_year, duration_days, player_ids, visible_to_players)

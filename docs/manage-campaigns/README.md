@@ -615,7 +615,7 @@ server's startup block in `app.js`. There is no separate migration tool or folde
 | `journey_maps[].paths[].waypoints[].loc_ref` | string | No | `_ref` of pinned map location |
 | `journey_maps[].paths[].waypoints[].segMiles` | number | No | Per-section distance for a route segment |
 | `journey_maps[].paths[].waypoints[].curve` | array | No | Bend control points for a curved section |
-| `party_events[]` | object[] | No | Whole-group timeline events (no owning player/timeline). Each: `{ title, description, location, year, day_of_year, duration_days }` |
+| `party_events[]` | object[] | No | Whole-group timeline events (no owning player/timeline). Each: `{ title, description, location, year, day_of_year, duration_days }`. `location` is required here and on every timeline entry: a file with any event lacking one is refused |
 
 ### Timeline participant tokens
 
@@ -648,13 +648,13 @@ Every module names its export the same way, so a folder of backups sorts and rea
 | Module | Example |
 |---|---|
 | Campaign | `campaign-the-last-performance-2026-10-02.json` |
-| PC Sheet | `character-leruhy-teudis-2026-10-02.json` |
-| Campaign Diary | `campaign-diary-leruhy-2026-10-02.json` |
-| Timeline | `timeline-leruhy-macro-2026-10-02.json` |
-| Journey Map | `journey-map-leruhy-road-to-nyth-2026-10-02.json` |
+| PC Sheet | `character-greyhollow-corwin-2026-10-02.json` |
+| Campaign Diary | `campaign-diary-greyhollow-2026-10-02.json` |
+| Timeline | `timeline-greyhollow-macro-2026-10-02.json` |
+| Journey Map | `journey-map-greyhollow-road-to-kessel-2026-10-02.json` |
 
 The date is the **local** date you saved the file, not UTC — an export taken late in the evening
-carries that day, not tomorrow. Names are lowercased, accents are folded (`Ailyssë` → `ailysse`)
+carries that day, not tomorrow. Names are lowercased, accents are folded (`Mirellë` → `mirelle`)
 and anything that is not a letter or digit becomes a hyphen.
 
 The **module prefix is not what the importer reads** — it routes on the `type` field inside the
