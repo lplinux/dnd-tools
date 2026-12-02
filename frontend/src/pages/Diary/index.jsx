@@ -22,6 +22,7 @@ import { openDiaryBook } from './printBook';
 import { diaryApi } from '@/api/diary';
 import CrossLinkPopover from '@/components/CrossLinkPopover';
 import { useCrossLinks } from '@/hooks/useCrossLinks';
+import { copyText } from '@/utils/copyText';
 
 export default function Diary() {
   const d = useDiary();
@@ -29,16 +30,15 @@ export default function Diary() {
   const [tab, setTab] = useState('campaign');
   const [modal, setModal] = useState(null); // { scope: 'campaign'|'player', entry } | null
   const fileRef = useRef(null);
-  const { targets, index } = useCrossLinks(d.campaignId);
+  const { targets, index, targetFor } = useCrossLinks(d.campaignId);
   const [popover, setPopover] = useState(null);   // { target, at } | null
 
   /** Turn a clicked [[link]] back into the thing it names. */
   const openLink = useCallback(({ kind, id }, e) => {
-    const rows = kind === 'npc' ? targets.npcs : targets.locations;
-    const hit = (rows ?? []).find((r) => String(r.id) === String(id));
+    const hit = targetFor({ kind, id });
     if (!hit) return;
-    setPopover({ target: { ...hit, kind }, at: { x: e.clientX, y: e.clientY } });
-  }, [targets]);
+    setPopover({ target: hit, at: { x: e.clientX, y: e.clientY } });
+  }, [targetFor]);
 
   const activeTab = tab;   // DM-only page; the role branch moved to the PC Sheet
 
@@ -52,8 +52,8 @@ export default function Diary() {
     const url = await d.loadShareUrl();
     if (!url) return;
     const msg = `Public diary link copied — shows PUBLISHED entries only:\n${url}`;
-    try { await navigator.clipboard.writeText(url); window.alert(msg); }
-    catch { window.prompt('Public diary link — published entries only:', url); }
+    if (await copyText(url)) window.alert(msg);
+    else window.prompt('Public diary link — published entries only:', url);
   }
 
   // Import lives here as well as in the Manage Campaigns hub — the same

@@ -6,14 +6,15 @@
  *
  * `navigator.clipboard` exists only in a SECURE context — HTTPS, or
  * localhost. Opening the app over plain HTTP on a LAN address (a laptop at
- * the table, a phone on the same wifi) leaves it undefined, and a button
- * that silently does nothing there is worse than no button. So the URL is
- * always visible in a read-only box, selected on focus, and Copy falls back
- * to selecting it and saying "press Ctrl/⌘+C".
+ * the table, a phone on the same wifi) leaves it undefined, so Copy goes
+ * through `copyText`, which falls back to the old execCommand copy there.
+ * Only if that fails too does it select the URL — always visible in a
+ * read-only box — and say "press Ctrl/⌘+C".
  */
 import { useRef, useState } from 'react';
 
 import { Button } from '@/components/ui';
+import { copyText } from '@/utils/copyText';
 
 /**
  * The absolute URL for a run. Absolute, because it is going into a chat.
@@ -34,8 +35,7 @@ export default function ShareLink({ token }) {
 
   async function copy() {
     try {
-      if (!navigator.clipboard?.writeText) throw new Error('no clipboard');
-      await navigator.clipboard.writeText(url);
+      if (!await copyText(url)) throw new Error('no clipboard');
       setSaid('Copied');
     } catch {
       ref.current?.focus();

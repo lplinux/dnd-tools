@@ -29,14 +29,19 @@ describe('long DM notes fold', () => {
   it('measures the rendered note against the fold, and offers Read more only then', () => {
     expect(NOTES).toMatch(/el\.scrollHeight > NOTE_FOLD_PX/);
     expect(NOTES).toMatch(/\{long && \(/);
-    expect(NOTES).toMatch(/\{open \? 'Show less' : 'Read more'\}/);
+  });
+
+  it('Read more opens the whole note in a pop-up, not in place', () => {
+    expect(NOTES).toMatch(/onClick=\{\(\) => setOpen\(true\)\} aria-haspopup="dialog"/);
+    expect(NOTES).toMatch(/<Modal open=\{open\} onClose=\{\(\) => setOpen\(false\)\} title="DM note"/);
+    expect(NOTES).not.toMatch(/Show less/);
   });
 });
 
 describe('the account menu', () => {
   it('sits in a header above the page’s sticky bars', () => {
     const header = Number(HEADER.match(/shadow-header flex-wrap relative z-(\d+)/)[1]);
-    const sticky = Number(SESSIONS.match(/sticky top-0 z-(\d+)/)[1]);
+    const sticky = Number(SESSIONS.match(/sticky -top-4 z-(\d+)/)[1]);
     expect(header).toBeGreaterThan(sticky);
     // …and under full screen (z-40) and dialogs (z-50).
     expect(header).toBeLessThan(40);

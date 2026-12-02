@@ -13,12 +13,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 
-import { Button, FormField, Markdown } from '@/components/ui';
+import { Button, FormField, Markdown, Modal } from '@/components/ui';
 import StatsSheetFrame from '@/components/StatsSheetFrame';
 import { useConfirm }          from '@/contexts/ConfirmContext';
 import PortraitBox             from '../components/PortraitBox';
 import RelationModal           from '../components/RelationModal';
 import RelGraph                from '../components/RelGraph';
+import { copyText } from '@/utils/copyText';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Shared styles
@@ -95,7 +96,7 @@ export function CharacterTab({ charData, playerId, actions, publicLink }) {
   async function copyLink() {
     const link = await actions.getPublicLink();
     if (link) {
-      navigator.clipboard.writeText(link).catch(() => {});
+      await copyText(link);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }
@@ -474,6 +475,11 @@ export function PrivateTab({ charData, actions }) {
  * width and on how the Markdown renders (a list is taller than its
  * characters suggest), so the test is the rendered height against the fold.
  * A short note shows no button at all.
+ *
+ * "Read more" opens the note in a pop-up rather than unfolding it in place.
+ * The notes sit in a grid of narrow cards inside a scroller capped at 45vh,
+ * so a long note unfolded there was read a few words a line, and pushed
+ * every card after it out of sight.
  */
 const NOTE_FOLD_PX = 160;
 
@@ -493,23 +499,28 @@ function NoteBody({ content }) {
     return () => ro.disconnect();
   }, [content]);
 
-  const folded = long && !open;
   return (
     <div className="mb-1.5">
       <div ref={ref} className="relative overflow-hidden"
-        style={folded ? { maxHeight: NOTE_FOLD_PX } : undefined}>
+        style={long ? { maxHeight: NOTE_FOLD_PX } : undefined}>
         <Markdown className="text-[12px] leading-snug text-text">{content}</Markdown>
-        {folded && (
+        {long && (
           <div aria-hidden="true"
             className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[var(--surface2)] to-transparent" />
         )}
       </div>
       {long && (
-        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
+        <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog"
           className="text-[0.7rem] font-display uppercase tracking-wider text-gold hover:text-text mt-1">
-          {open ? 'Show less' : 'Read more'}
+          Read more
         </button>
       )}
+      <Modal open={open} onClose={() => setOpen(false)} title="DM note"
+        className="!max-w-[95vw] !w-[42rem] !max-h-[85vh]">
+        <div className="overflow-y-auto max-h-[70vh] pr-1">
+          <Markdown className="text-sm leading-relaxed text-text">{content}</Markdown>
+        </div>
+      </Modal>
     </div>
   );
 }
