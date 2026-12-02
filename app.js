@@ -1906,9 +1906,22 @@ app.get('/api/player-timelines/:timelineId/export', requireAuth, async (req, res
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
-// Import a `type:'timeline'` bundle into an existing campaign, under a chosen player.
+/**
+ * The DM's World Timeline is found by this NAME — there is no flag for it.
+ * Kept in step with WORLD in frontend/src/hooks/useTimelineCampaign.js, and
+ * with lib/campaignParts.js, which splits it out of the DM timelines on export.
+ */
+const WORLD_TIMELINE_NAME = '🌍 World Timeline';
+
+// Import a `type:'timeline'` bundle into an existing campaign, under a chosen seat:
+// a player's, or the DM's own (their private timelines, or the World Timeline).
 // Actors are matched by NAME to the target campaign's players / NPCs / relationships;
 // unmatched actors are dropped. Missing locations are created.
+//
+// Into the DM's seat under the World Timeline's name, the events are ADDED to
+// the World Timeline that is already there. A second timeline of that name
+// would never be seen: the Timeline page opens the first one it finds, and
+// hides the name from the DM's private list.
 app.post('/api/campaigns/:campaignId/import/timeline', requireRole(['dm', 'admin']), async (req, res) => {
   const { campaignId } = req.params;
   const { player_id, timeline_name, events } = req.body;
@@ -1920,7 +1933,7 @@ app.post('/api/campaigns/:campaignId/import/timeline', requireRole(['dm', 'admin
       return res.status(403).json({ error: 'Access denied' });
     await client.query('BEGIN');
     // Target player must belong to this campaign.
-    const pv = await client.query('SELECT id FROM campaign_players WHERE id=$1 AND campaign_id=$2', [player_id, campaignId]);
+    const pv = await client.query('SELECT id, is_dm_player FROM campaign_players WHERE id=$1 AND campaign_id=$2', [player_id, campaignId]);
     if (!pv.rows.length) { await client.query('ROLLBACK'); return res.status(400).json({ error: 'Player not found in this campaign' }); }
 
     const [playersR, npcsR, relsR, locsR] = await Promise.all([
@@ -1948,11 +1961,22 @@ app.post('/api/campaigns/:campaignId/import/timeline', requireRole(['dm', 'admin
       return String(id) === String(player_id) ? `self_${id}` : `cp_${id}`;
     };
 
-    const tlRes = await client.query(
-      'INSERT INTO player_timelines (campaign_id, player_id, created_by, name) VALUES ($1,$2,$3,$4) RETURNING id',
-      [campaignId, player_id, req.session.userId, (timeline_name || 'Imported Timeline').trim()]
-    );
-    const tlId = tlRes.rows[0].id;
+    const name = (timeline_name || 'Imported Timeline').trim();
+    let tlId = null;
+    if (pv.rows[0].is_dm_player === true && name === WORLD_TIMELINE_NAME) {
+      const w = await client.query(
+        'SELECT id FROM player_timelines WHERE campaign_id=$1 AND player_id=$2 AND name=$3 ORDER BY id LIMIT 1',
+        [campaignId, player_id, name]);
+      tlId = w.rows[0]?.id ?? null;
+    }
+    const appended = tlId !== null;
+    if (!appended) {
+      const tlRes = await client.query(
+        'INSERT INTO player_timelines (campaign_id, player_id, created_by, name) VALUES ($1,$2,$3,$4) RETURNING id',
+        [campaignId, player_id, req.session.userId, name]
+      );
+      tlId = tlRes.rows[0].id;
+    }
 
     let n = 0;
     for (const e of events) {
@@ -1979,7 +2003,7 @@ app.post('/api/campaigns/:campaignId/import/timeline', requireRole(['dm', 'admin
       n++;
     }
     await client.query('COMMIT');
-    res.json({ success: true, timeline_id: tlId, imported: n });
+    res.json({ success: true, timeline_id: tlId, imported: n, appended });
   } catch (e) {
     await client.query('ROLLBACK');
     res.status(500).json({ error: e.message });
@@ -2737,10 +2761,48 @@ app.get('/api/timeline-party/:campaignId', requireAuth, async (req, res) => {
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
+/**
+ * The REVEALED events of the DM's World Timeline, for the players.
+ *
+ * The World Timeline is the DM's — it hangs off the DM's own seat — so a
+ * player can never open it as a timeline. What the DM reveals on it (👁) is
+ * meant for the table all the same, and this is how it reaches them: read
+ * only, revealed only, filtered here in SQL. The DM's private timelines are
+ * not included, revealed or not; private is what they are for.
+ *
+ * Party events are left out even if one sits on this timeline: they reach
+ * the players through their own route, and would otherwise show twice.
+ */
+app.get('/api/timeline-world/:campaignId', requireAuth, async (req, res) => {
+  const { campaignId } = req.params;
+  try {
+    if (!await canAccessCampaign(campaignId, req.session.userId, req.session.role))
+      return res.status(403).json({ error: 'Access denied' });
+    const isDM = await isCampaignDm(campaignId, req.session.userId, req.session.role);
+    if (!isDM && !(await mySeats(campaignId, req.session.userId)).length)
+      return res.status(403).json({ error: 'Access denied' });
+    const r = await pool.query(
+      `SELECT pte.id, pte.title, pte.description, pte.location, pte.year, pte.day_of_year,
+              pte.duration_days, pte.visible_to_players
+         FROM player_timeline_entries pte
+         JOIN player_timelines pt ON pt.id = pte.timeline_id
+         JOIN campaign_players cp ON cp.id = pt.player_id
+        WHERE pt.campaign_id = $1 AND cp.is_dm_player = true AND pt.name = $2
+          AND pte.is_party IS NOT TRUE
+          AND pte.visible_to_players = true
+        ORDER BY pte.year ASC, pte.day_of_year ASC`,
+      [campaignId, WORLD_TIMELINE_NAME],
+    );
+    res.json(r.rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
 app.post('/api/timeline-party/:campaignId', requireRole(['dm', 'admin']), async (req, res) => {
   const { campaignId } = req.params;
-  const { title, description, location, year, day_of_year, duration_days, player_ids, manual_links } = req.body;
+  const { title, description, year, day_of_year, duration_days, player_ids, manual_links } = req.body;
+  const location = timelineLocation(req.body.location);
   if (!title) return res.status(400).json({ error: 'Title required' });
+  if (!location) return res.status(400).json({ error: 'Location required' });
   try {
     if (!await dmOwnsCampaign(req.params.campaignId, req.session.userId, req.session.role))
       return res.status(403).json({ error: 'Access denied' });
@@ -2920,7 +2982,10 @@ app.get('/api/timeline-public/:token', async (req, res) => {
       pool.query(
         `SELECT * FROM (
            SELECT pt.id as timeline_id, pt.name as timeline_name,
-                  cp.id as player_id, cp.player_name,
+                  cp.id as player_id,
+                  -- The DM's seat is "DM (username)"; the reader is looking
+                  -- at the world, not at an account.
+                  CASE WHEN cp.is_dm_player THEN '🌍 World' ELSE cp.player_name END AS player_name,
                   pte.id as entry_id, pte.title, pte.description,
                   pte.location, pte.year, pte.day_of_year, pte.duration_days,
                   pte.player_ids, pte.manual_links, pte.is_party
@@ -2930,8 +2995,11 @@ app.get('/api/timeline-public/:token', async (req, res) => {
              ON pte.timeline_id = pt.id
             AND pte.visible_to_players = true
            WHERE pt.campaign_id=$1
-             AND cp.is_dm_player = false
-             ${onlyTimelineId ? 'AND pt.id = $2' : ''}
+             -- Every player's timeline and the DM's World Timeline — never the
+             -- DM's private ones, not even through a link made for one of
+             -- them. Revealed events only (above).
+             AND (cp.is_dm_player = false OR pt.name = $2)
+             ${onlyTimelineId ? 'AND pt.id = $3' : ''}
            UNION ALL
            SELECT NULL::int as timeline_id, '🌍 Party' as timeline_name,
                   NULL::int as player_id, 'Party' as player_name,
@@ -2948,7 +3016,9 @@ app.get('/api/timeline-public/:token', async (req, res) => {
              ${onlyTimelineId ? 'AND false' : ''}
          ) sub
          ORDER BY player_name, timeline_name, year ASC, day_of_year ASC`,
-        onlyTimelineId ? [campaignId, onlyTimelineId] : [campaignId]
+        onlyTimelineId
+          ? [campaignId, WORLD_TIMELINE_NAME, onlyTimelineId]
+          : [campaignId, WORLD_TIMELINE_NAME]
       )
     ]);
 

@@ -50,8 +50,13 @@ export default function TableView({ tl, readOnly = false, onEdit, onDelete }) {
                 <td style={{ fontStyle: 'italic' }}>{ev.description || ''}</td>
                 {!readOnly && (
                   <td style={{ whiteSpace: 'nowrap' }}>
-                    <button className="btn sm" style={{ marginRight: 4 }} onClick={() => onEdit?.(ev.id)}>Edit</button>
-                    <button className="btn sm dn" onClick={() => onDelete?.(ev.id)}>✕</button>
+                    {/* A World Timeline event is the DM's: shown, not editable. */}
+                    {!ev.readOnly && (
+                      <>
+                        <button className="btn sm" style={{ marginRight: 4 }} onClick={() => onEdit?.(ev.id)}>Edit</button>
+                        <button className="btn sm dn" onClick={() => onDelete?.(ev.id)}>✕</button>
+                      </>
+                    )}
                   </td>
                 )}
               </tr>

@@ -18,6 +18,9 @@ import AppHeader               from '@/components/layout/AppHeader';
 import { Button, Spinner, Modal, FormField } from '@/components/ui';
 import { useManageCampaigns } from '@/hooks/useManageCampaigns';
 import { useConfirm }          from '@/contexts/ConfirmContext';
+import { useToast }            from '@/hooks/useToast';
+import { campaignsApi }        from '@/api/campaigns';
+import { WORLD }               from '@/hooks/useTimelineCampaign';
 import { TABS }                from './constants';
 
 import PlayersTab              from './tabs/PlayersTab';
@@ -36,6 +39,13 @@ import ImportChoiceDialog      from './ImportChoiceDialog';
 // ─────────────────────────────────────────────────────────────────────────────
 // Campaign sidebar
 // ─────────────────────────────────────────────────────────────────────────────
+/**
+ * The DM's own targets for an imported timeline. Not seat ids: the DM's seat
+ * is resolved when the import runs, and created then if it does not exist.
+ */
+const DM_PRIVATE = 'dm-private';
+const DM_WORLD = 'dm-world';
+
 function CampaignSidebar({ campaigns, trashed, currentId, onSelect, onCreate, onImport, onRestore, onPurge, onExportTrashed }) {
   const selected = currentId != null;
   const fileRef   = useRef(null);
@@ -218,6 +228,7 @@ function TabBar({ tabs, active, counts, onSelect }) {
 // ─────────────────────────────────────────────────────────────────────────────
 export default function ManageCampaigns() {
   const mc = useManageCampaigns();
+  const { toast } = useToast();
 
   // Import target modal (pc-sheet / timeline need a target player).
   const [importTarget, setImportTarget] = useState(null); // { kind, bundle } | null
@@ -269,16 +280,33 @@ export default function ManageCampaigns() {
     const r = await importFile(file);
     if (r?.need) {
       setImportTarget({ kind: r.need, bundle: r.bundle });
-      setTargetPlayer(players[0]?.id != null ? String(players[0].id) : '');
-      setTargetName(r.bundle?.timeline?.name || 'Imported Timeline');
+      const name = r.bundle?.timeline?.name || 'Imported Timeline';
+      // A timeline lands on the DM's side unless a player is picked: the
+      // World Timeline when the file is one, the private ones otherwise.
+      setTargetPlayer(r.need === 'timeline'
+        ? (name === WORLD ? DM_WORLD : DM_PRIVATE)
+        : (players[0]?.id != null ? String(players[0].id) : ''));
+      setTargetName(name);
     }
   }
 
-  function confirmImportTarget() {
+  async function confirmImportTarget() {
     if (!importTarget || !targetPlayer) return;
-    if (importTarget.kind === 'pc-sheet') importPcSheetInto(Number(targetPlayer), importTarget.bundle);
-    else if (importTarget.kind === 'timeline') importTimelineInto(Number(targetPlayer), targetName.trim() || 'Imported Timeline', importTarget.bundle);
+    const { kind, bundle } = importTarget;
     setImportTarget(null);
+    if (kind === 'pc-sheet') { importPcSheetInto(Number(targetPlayer), bundle); return; }
+    if (kind !== 'timeline') return;
+    const name = targetName.trim() || 'Imported Timeline';
+    if (targetPlayer !== DM_PRIVATE && targetPlayer !== DM_WORLD) {
+      importTimelineInto(Number(targetPlayer), name, bundle);
+      return;
+    }
+    // The DM's own seat. Under the World Timeline's name the server adds the
+    // events to the World Timeline already there rather than making another.
+    try {
+      const { player_id: seat } = await campaignsApi.dmSeat(currentId);
+      importTimelineInto(seat, targetPlayer === DM_WORLD ? WORLD : name, bundle);
+    } catch (e) { toast(e?.message || String(e), 'error'); }
   }
 
   function renderTab() {
@@ -459,23 +487,39 @@ export default function ManageCampaigns() {
         title={importTarget?.kind === 'pc-sheet' ? 'Import PC Sheet' : 'Import Timeline'}
       >
         <div className="flex flex-col gap-3">
-          {players.length === 0 ? (
+          {importTarget?.kind === 'pc-sheet' && players.length === 0 ? (
             <p className="text-sm text-text-dim">
               This campaign has no players yet. Add a player first, then import.
             </p>
           ) : (
             <>
-              <FormField label={importTarget?.kind === 'pc-sheet' ? 'Assign sheet to player' : 'Add timeline to player'}>
+              <FormField label={importTarget?.kind === 'pc-sheet' ? 'Assign sheet to player' : 'Add timeline to'}>
                 <select
                   value={targetPlayer}
                   onChange={(e) => setTargetPlayer(e.target.value)}
                   className="w-full bg-surface2 border border-border2 text-text px-2 py-1.5 rounded-sm text-sm focus:outline-none focus:border-[var(--gold-dim)]"
                 >
-                  {[...players].sort((a, b) => (a.player_name || '').localeCompare(b.player_name || ''))
-                    .map((p) => <option key={p.id} value={p.id}>{p.player_name}</option>)}
+                  {importTarget?.kind === 'timeline' && (
+                    <optgroup label="DM">
+                      <option value={DM_PRIVATE}>🔒 DM Private Timeline</option>
+                      <option value={DM_WORLD}>🌍 World Timeline</option>
+                    </optgroup>
+                  )}
+                  {(() => {
+                    const opts = [...players].sort((a, b) => (a.player_name || '').localeCompare(b.player_name || ''))
+                      .map((p) => <option key={p.id} value={p.id}>{p.player_name}</option>);
+                    return importTarget?.kind === 'timeline'
+                      ? opts.length > 0 && <optgroup label="Players">{opts}</optgroup>
+                      : opts;
+                  })()}
                 </select>
               </FormField>
-              {importTarget?.kind === 'timeline' && (
+              {importTarget?.kind === 'timeline' && targetPlayer === DM_WORLD && (
+                <p className="text-[0.7rem] text-text-muted">
+                  The events are added to your World Timeline, beside the ones already there.
+                </p>
+              )}
+              {importTarget?.kind === 'timeline' && targetPlayer !== DM_WORLD && (
                 <FormField label="Timeline name">
                   <input
                     value={targetName}
@@ -491,7 +535,9 @@ export default function ManageCampaigns() {
           )}
           <div className="flex gap-2 justify-end">
             <Button variant="ghost" onClick={() => setImportTarget(null)}>Cancel</Button>
-            <Button variant="accent" disabled={!players.length || !targetPlayer} onClick={confirmImportTarget}>Import</Button>
+            <Button variant="accent"
+              disabled={!targetPlayer || (importTarget?.kind === 'pc-sheet' && !players.length)}
+              onClick={confirmImportTarget}>Import</Button>
           </div>
         </div>
       </Modal>

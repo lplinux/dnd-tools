@@ -23,6 +23,8 @@ export const timelineApi = {
 
   // ── Party events (campaign-wide; DM-authored, shared lane) ──
   partyList:   (cid)          => client.get(`/timeline-party/${cid}`),
+  /** The DM's World Timeline, revealed events only — what the players may read of it. */
+  worldList:   (cid)          => client.get(`/timeline-world/${cid}`),
   partyAdd:    (cid, d)       => client.post(`/timeline-party/${cid}`, d),
   partyUpdate: (cid, eid, d)  => client.put(`/timeline-party/${cid}/${eid}`, d),
   partyRemove: (cid, eid)     => client.del(`/timeline-party/${cid}/${eid}`),
