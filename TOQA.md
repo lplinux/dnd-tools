@@ -581,6 +581,54 @@ None of this has been touched by a finger — on a real phone or tablet:
 
 ---
 
+## Release 1.1.1 — the rest of the release
+
+Everything in 1.1.1 that had no check above. Some of it you may already have tried while it was being
+built; tick those straight away.
+
+**Running it**
+- [ ] `run.sh` with `ID_SECRET` removed from `.env`: stops before building, naming it. With a short
+      secret: a warning, and it carries on. With `PORT` missing from `.env`: runs on 3080, no silent exit.
+- [ ] `ENABLE_HTTPS=true ./run.sh`: `dnd-tools-caddy` starts, https://localhost:8443 loads and you can
+      log in; the banner prints the certificate-trust commands. Without it, no Caddy container.
+- [ ] **Build stamp** at the foot of the home page: version, commit and "uncommitted changes" when
+      there are some; the server's own line appears only when it differs from the page's.
+- [ ] `scripts/check-player-visibility.mjs` against your stack with a player token: all checks pass
+      (the hidden-NPC connection check included, now that it is fixed).
+
+**Timeline**
+- [ ] As a player: revealed World Timeline events show in a read-only 🌍 World lane; hidden ones and
+      your 🔒 private DM timelines never do. Same on the campaign share link.
+- [ ] Hover an event: a short preview of its description. Click: the full read-only dialog for a player.
+- [ ] Hide or solo players: the graph shrinks to what is left, and Fit follows.
+- [ ] Adding, editing or importing an event without a location is refused; old ones show
+      **📍 no location — set one** and the campaign export warns about them by name.
+- [ ] Import a timeline into the 🔒 DM Private Timeline, and into the 🌍 World Timeline (added to it,
+      not a second one).
+
+**Manage Campaigns**
+- [ ] **Export part…**: World timeline under *The world*; DM timelines, Session prep and the backlog
+      under *This table*. A timeline part brings Locations and NPCs; only DM timelines bring Players.
+- [ ] **Generate next session**: in-preparation → *Before it begins*, ready and on-going → *The
+      session*, done and skipped stay behind; the confirmation counts each.
+- [ ] Search finds Session prep cards (newest session first; an unchanged card says "also in 28–30"),
+      Evolution cards and Char Tree connections (by either end's name).
+- [ ] Search → **Open in the module** lands on the entry itself, unfolded and highlighted.
+- [ ] NPC card: the Relationships block stays on screen and lists lines to characters' relatives.
+- [ ] Char Tree zoomed out: the ☠ / ? marks on NPCs are still readable.
+
+**Sheets, homebrew and surveys**
+- [ ] Homebrew → *Given to* a character (or 🎒 Inventory → ✨ Gifts from the DM): only that player sees
+      it; `[[spell:Name]]` / `[[creature:Name]]` open the card; campaign search finds homebrew.
+- [ ] A revealed creature shows players no DM notes.
+- [ ] Campaign Links: People and Places in up to four columns.
+- [ ] DM Notes: a long note shows **Read more**, which opens it in a pop-up.
+- [ ] Survey results: every answer shows its score beside its comment, and who gave it unless anonymous.
+- [ ] Survey bubble **Not now**: gone until you sign out and back in, then it returns.
+- [ ] Printing a sheet: no survey bubble or toast on the page.
+- [ ] Copy buttons work when the app is opened at `http://192.168…`.
+- [ ] A disabled button (e.g. *Create* under a taken campaign name) looks disabled.
+
 ## Backstory people → NPCs
 
 - [ ] **Review list** (Manage Campaigns → NPCs → *From the characters' backstories*): every relationship from every sheet is listed once; a name matching an existing NPC is preselected and sorted to the top.

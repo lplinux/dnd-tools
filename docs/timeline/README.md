@@ -12,7 +12,8 @@ A server-backed timeline tool for D&D campaigns. Tracks events for multiple play
 - **Segment-compressed Y axis** — empty years between event clusters collapse to a small gap bar
 - **Today marker** — per-campaign date marker managed from the Campaign Manager, with a **Go to Today** button in the toolbar that scrolls the graph straight to it
 - **Show/hide players and locations** — for sharing your screen with players
-- **Solo a player** — click a player's **name** in the Players sidebar to show **only** that player's events (everyone else is hidden); click the name again to clear. The 👁 eye button still hides/shows individual players; solo overrides the eye toggles while active
+- **Solo a player** — click a player's **name** in the Players sidebar to show **only** that player's events (everyone else is hidden); click the name again to clear. The 👁 eye button still hides/shows individual players; solo overrides the eye toggles while active. Hiding or soloing shrinks the graph to the dates and locations that are left, and **Fit** follows
+- **The DM's own row** — opening a player's row from Manage Campaigns as the DM shows every event in it, hidden ones included
 - **Three themes** — Dark, Light, Slate (persisted in localStorage)
 - **Table view** — chronological table with CSV export
 - **Search** — instant search across titles, descriptions, locations, and player names
@@ -91,8 +92,17 @@ Typing narrows the list live; clearing the input restores all entries.
 
 1. Open the **New Event** section in the sidebar
 2. Select one or more players
-3. Choose a location, date, and optional duration
+3. Choose a location (**required** — an event without one has no column), date, and optional duration
 4. Click **Add Event** — the timeline scrolls to it and highlights it
+
+### Reading an event
+
+- **Hover** an event for a short preview of its description.
+- **Click** it to open the whole event in a dialog: date, duration, place and players on one line,
+  and the description below at full width. The dialog is sized to the text (about 56rem at most), not
+  to the screen.
+- For a player, a World Timeline event and anything on a shared link open **read only** — the dialog
+  says where the event comes from and offers only *Close*.
 
 ### Party events (DM only)
 

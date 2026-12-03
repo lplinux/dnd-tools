@@ -78,15 +78,29 @@ Click **Delete**. Deletion is blocked if the location is pinned on a Journey Map
 
 ## NPCs
 
-NPCs are DM-only actors that can be added to Timeline events. They are not visible to players.
+The campaign's cast. NPCs can be actors in Timeline events, stand in a location, carry a stat block,
+and be linked from the players' backstories. **A new NPC is hidden**: players see one only after you
+reveal it with the 👁 beside its name, and then only its name, description, public info and (if that
+place is revealed too) where it is. Private info never reaches a player.
 
 ### Adding NPCs
 
 Type one or more names (comma-separated) in the input and click **Add**.
 
+### Editing an NPC
+
+Click a name to read its card; the ✎ pencil opens the edit dialog, which takes three quarters of the
+screen: **Name**, **Currently at**, **Status** (alive / dead / unknown) and **Origin** on one row,
+then the description, and **Public info** beside **Private info**. If the NPC is linked from a
+backstory, the dialog lists who knows them. The ⚔ beside a name opens its stat block (and creates
+one on first save); it turns gold as soon as the block is saved.
+
+Search, and the filters by location, status, met / not met and origin, appear once there are more
+than three NPCs.
+
 ### Deleting an NPC
 
-Click the **✕** next to an NPC name. Deletion is blocked if the NPC is currently used as an actor in any timeline event — remove it from those events first.
+Click the 🗑 next to an NPC name. Deletion is blocked if the NPC is currently used as an actor in any timeline event — remove it from those events first.
 
 ### People from the characters' backstories
 
@@ -190,6 +204,48 @@ the Journal, which filter lists they are already allowed to see.
 
 ---
 
+## Session prep
+
+The **Sessions** tab holds one page per session, in five sections: **Where we left off** (the recap
+to read aloud), **Before it begins** (what to prepare), **The session** (beats that could happen),
+**What happened** (written during or after), and **Still running**, which is not stored: it lists
+the on-going cards from earlier sessions.
+
+Cards carry a state — In preparation, Ready, On-going, Done, Skipped.
+
+**Generate next session** builds the next page from this one, and its confirmation counts what moves:
+
+- in-preparation cards stay in **Before it begins**;
+- ready and on-going cards move to **The session**;
+- done and skipped cards stay behind;
+- **What happened** becomes one recap card under *Where we left off*.
+
+**Still running** shows each thread once, even when it was carried through several sessions, and
+drops a card once it is filed under *What happened*, done or skipped. The *N running* beside a
+session in the picker counts the same thing.
+
+## Evolution
+
+The **🌱 Evolution** tab is how each character can grow, and what it costs — DM-only, like the rest
+of this page. Pick a character (or **the party**, for something the whole group shares) along the
+top. Its cards fall into **🌱 Learning paths**, **🎓 Teachers** and **✨ Homebrew**, each collapsed
+with its count, and each card is an Idea, Open, Running or Done. The group headings stay pinned
+under the tab bar while you scroll.
+
+## Surveys
+
+The **Surveys** tab is how you ask the table how the campaign is going. Write a survey, then **Ask**
+it: each asking is a *run* with its own link, and asking the same survey again later is a second run
+of the same questions, so the results compare one time with the last.
+
+- **Players** get a bubble in the corner of every page while a run is open for them. **Not now** hides it until
+  their next sign-in; it does not count as answering.
+- **Results** put every run side by side, one row per question with the change since the last
+  asking. Under each question, every answer shows its score next to its comment, and who gave it —
+  unless the survey is anonymous.
+- The **Copy** button on a run's link also works when the app is opened over a LAN address
+  (`http://192.168…`), where the browser's clipboard is normally unavailable.
+
 ## Today Marker
 
 The Today Marker places a highlighted line across the full Timeline at a specific in-game date. It is the DM's way of telling the group "the party is currently here in time."
@@ -284,17 +340,19 @@ not sufficient on its own — a request for a campaign belonging to another DM r
 ### Export
 
 Open the **Settings** tab and click **💾 Export Campaign** (under "Export / Backup"). Downloads
-`campaign-<campaign>-<date>.json` (v6) containing the complete campaign state:
+`campaign-<campaign>-<date>.json` (bundle version 14) containing the complete campaign state:
 
 - Campaign name, description, calendar type, today marker
 - All NPCs — name, description, public and private notes, whether the party has met them
-  (`is_public`), and where they are now (`current_location_ref`)
+  (`is_public`), where they are now (`current_location_ref`), their stat block, and their
+  `origin` (`campaign` or `backstory`)
 - All locations — including hidden ones (`is_public: false`), `size_type`, custom pin **image** (`image_data`), and the full parent/child hierarchy
 - All players with:
   - PC sheet (name, story, traits, flaws, goals, public/private info, portrait image as base64)
   - Full stats JSON block
   - DM notes (content + visibility flag)
-  - PC relationships (including DM-only ones, with nested parent relationships)
+  - PC relationships (including DM-only ones, with nested parent relationships), each with the
+    NPC it is linked to (`npc_ref`, by NPC name) and whether it was kept as backstory only
   - All named timelines and every entry within them
 - **DM timelines** — the World timeline and Private DM timeline, with all entries and participant refs (DM identity is not written to the file)
 - **Party timeline events** — whole-group events (not tied to any player/timeline), exported as a top-level `party_events[]` array
@@ -318,6 +376,23 @@ Open the **Settings** tab and click **💾 Export Campaign** (under "Export / Ba
 > **Retired:** journey-map *trackers* and the per-NPC `path_public` flag are no longer written to the
 > export. Older bundles that still contain a `trackers[]` array or `npcs[].path_public` import fine —
 > those fields are ignored.
+
+#### Exporting part of a campaign
+
+**Export part…** beside the full export picks what goes in the file, in three groups:
+
+- **The world** — Locations, NPCs, Journey maps, Item cards, the **World timeline**, survey
+  questions, and Char Tree connections between things that are also exported. This is what a new
+  table running the same setting needs.
+- **This table** — Players, character sheets, DM notes, personal relationships, player timelines
+  and diaries, character evolution, inventories, the party timeline, your **DM timelines**,
+  **Session prep** and the **campaign backlog** — this run of the campaign.
+- **What happened** — the Journal, the campaign diary, and survey results.
+
+A part that cannot stand alone brings what it needs and says so: every timeline brings Locations and
+NPCs, and only the DM timelines bring Players. A file without Players names none of them anywhere —
+a World timeline event about the party arrives as yours, keeping its place and date. Names of
+places and NPCs are kept, so importing into a campaign that already has them links them up.
 
 **No database IDs appear in the file.** Every cross-reference uses a symbolic `_ref` derived from the entity's name, making the bundle human-readable and portable across instances.
 
