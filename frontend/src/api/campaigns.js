@@ -84,6 +84,13 @@ export const campaignsApi = {
   saveNpcSheet:   (cid, nid, d) => client.put(`/campaigns/${cid}/npcs/${nid}/sheet`, d),
   deleteNpcSheet: (cid, nid)    => client.del(`/campaigns/${cid}/npcs/${nid}/sheet`),
 
+  // Backstory people → NPCs (DM only). Every relationship in the campaign,
+  // with its linked NPC and a name-match suggestion; link / unlink / keep as
+  // backstory; and "Make NPC", which creates a hidden NPC and links it.
+  backstoryPeople:     (cid)          => client.get(`/campaigns/${cid}/backstory-people`),
+  updateBackstoryPerson: (cid, rid, d) => client.patch(`/campaigns/${cid}/backstory-people/${rid}`, d),
+  makeNpcFromBackstory:  (cid, rid)    => client.post(`/campaigns/${cid}/backstory-people/${rid}/make-npc`, {}),
+
   /* Surveys — the DM's side. Asking one is opening a `run` of it. */
   listSurveys:  (cid)            => client.get(`/campaigns/${cid}/surveys`),
   getSurvey:    (cid, sid)       => client.get(`/campaigns/${cid}/surveys/${sid}`),

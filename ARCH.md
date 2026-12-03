@@ -100,6 +100,7 @@ campaign_locations
 
 campaign_npcs
   id, campaign_id (FK), name, created_at, UNIQUE (campaign_id, name)
+  origin (campaign|backstory)  -- the setting's own, or promoted from a player's backstory
   path_public (bool)  -- DEPRECATED / DORMANT: no longer read or written
 
 campaign_timeline_shares
@@ -344,7 +345,9 @@ pc_char_stats
 
 pc_relationships
   id, character_id (FK pc_characters), name, relation_type, link, is_family (bool),
-  is_dm_only (bool), created_by_role (player|dm), parent_id (FK self), status_label, created_at
+  is_dm_only (bool), created_by_role (player|dm), parent_id (FK self), status_label, created_at,
+  npc_id (FK campaign_npcs, ON DELETE SET NULL)  -- this backstory person IS that NPC
+  backstory_only (bool)                          -- DM reviewed: stays backstory, not an NPC
 
 pc_dm_notes
   id, character_id (FK pc_characters), content, dm_visible (bool), created_at

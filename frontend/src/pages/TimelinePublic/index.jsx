@@ -6,7 +6,7 @@
  * Gantt with a per-timeline show/hide legend. No auth, no editing.
  */
 
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 
 import { timelineApi } from '@/api/timeline';
@@ -19,6 +19,7 @@ import {
 } from '@/pages/Timeline/layout';
 import TimelineCanvas from '@/pages/Timeline/TimelineCanvas';
 import TableView from '@/pages/Timeline/TableView';
+import { ViewEventModal } from '@/pages/Timeline/Modals';
 import CombinedLegend from '@/pages/Timeline/CombinedLegend';
 import '@/pages/Timeline/timeline.css';
 
@@ -30,6 +31,13 @@ export default function TimelinePublic() {
   const calType = data?.calendar_type || 'harptos';
   const tl = useCombinedTimeline(rows, calType, {}, data?.today_marker ?? null);
   const canvasRef = useRef(null);
+  // The event being read. The hover box is only a preview, so a click has to
+  // open the whole description — read only, as everything on this page is.
+  const [reading, setReading] = useState(null);
+  const openEvent = (id) => {
+    const ev = tl.db.events.find((e) => e.id === id);
+    if (ev) setReading({ ...ev, readOnly: true, readOnlyNote: 'Shared timeline — read only' });
+  };
 
   return (
     <div className="tl-app">
@@ -70,9 +78,12 @@ export default function TimelinePublic() {
         ) : tl.ui.view === 'table' ? (
           <TableView tl={tl} readOnly />
         ) : (
-          <TimelineCanvas ref={canvasRef} tl={tl} readOnly />
+          <TimelineCanvas ref={canvasRef} tl={tl} readOnly onEventClick={openEvent} />
         )}
       </div>
+
+      <ViewEventModal open={!!reading} ev={reading} tl={tl}
+        onClose={() => setReading(null)} onOpen={() => {}} />
     </div>
   );
 }

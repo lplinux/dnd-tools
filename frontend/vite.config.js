@@ -2,8 +2,24 @@ import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { execFileSync } from 'child_process';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+/**
+ * Which code this bundle was built from — shown in the home page footer next
+ * to the server's own (see lib/buildId.js). BUILD_ID from the environment
+ * wins: the Docker build has only frontend/ and no .git, so run.sh passes it
+ * in. Locally it asks lib/buildId.js, which reads git.
+ */
+function bundleBuildId() {
+  const fromEnv = String(process.env.BUILD_ID ?? '').trim();
+  if (fromEnv) return fromEnv;
+  try {
+    return execFileSync(process.execPath, [path.resolve(__dirname, '../lib/buildId.js')],
+      { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || 'unknown build';
+  } catch { return 'unknown build'; }
+}
 
 /**
  * Vite configuration for dnd-tools frontend.
@@ -17,6 +33,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
  */
 export default defineConfig({
   plugins: [react()],
+
+  define: {
+    'import.meta.env.VITE_BUILD_ID': JSON.stringify(bundleBuildId()),
+    'import.meta.env.VITE_BUILT_AT': JSON.stringify(new Date().toISOString()),
+  },
 
   resolve: {
     alias: {

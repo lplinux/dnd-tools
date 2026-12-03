@@ -18,6 +18,9 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { fileURLToPath } from 'url';
 import path from 'path';
+import { createRequire } from 'module';
+
+const require = createRequire(import.meta.url);
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = readFileSync(path.join(root, 'app.js'), 'utf8');
@@ -65,54 +68,11 @@ describe('On-Going is a view, not a place', () => {
   const view = source.slice(source.indexOf('async function sessionOnGoing('),
     source.indexOf('app.get(\'/api/campaigns/:campaignId/sessions\''));
 
-  it('reads items from other sessions rather than storing copies', () => {
-    // Carrying a thread forward by copying it is how you end up with two of
-    // it, one of them quietly stale.
-    expect(view).toMatch(/i\.state = 'on-going'/);
-    expect(view).toMatch(/i\.session_id <> \$2/);
-  });
-
   it('is not one of the stored sections', () => {
     // A fifth CHECK value would make it storable, and then the UI would
     // offer an "add" for something that should only ever be derived.
     expect(source).toMatch(/CHECK \(section IN \('recap','prep','beats','outcome'\)\)/);
     expect(source).toMatch(/const SESSION_SECTIONS = \['recap', 'prep', 'beats', 'outcome'\]/);
-  });
-
-  it('only looks BACKWARDS, in the campaign\'s own order', () => {
-    // A DM writing session 12 before session 11 should still see 11's
-    // threads in 12 — so it is session_no/date order, not clock time, and
-    // a later session's thread must not leak into an earlier one.
-    expect(view).toMatch(/COALESCE\(s\.session_no, 2147483647\)/);
-    expect(view).toMatch(/COALESCE\(s\.session_date, '9999-12-31'::date\)/);
-    expect(view).toMatch(/\) < \(/);
-  });
-
-  it('shows a thread once, not once per session it was carried through', () => {
-    /*
-     * Generate next session copies on-going cards forward and leaves the
-     * originals on-going, so the view drops a card that a later session (up
-     * to this one) holds under the same title path. By content, not by a
-     * stored link: the bundle carries no item ids.
-     */
-    expect(view).toMatch(/ONE ROW PER THREAD/);
-    expect(view).toMatch(/\) <= \(/);
-    expect(view).toMatch(/const pathOf = /);
-    // The body is what a DM edits as a thread moves on; it is not matched.
-    expect(view.slice(view.indexOf('const all ='), view.indexOf('const byId'))).not.toMatch(/i\.body/);
-    // An untitled card would match every other untitled card.
-    expect(view).toMatch(/return r\.rows\.filter\(\(i\) => !norm\(i\.title\)/);
-  });
-
-  it('the session being prepared is not emptied by its own copies', () => {
-    /*
-     * Generating it copies every on-going thread into it. When any copy
-     * there superseded, Still running was empty on the newest session —
-     * the one it is for. A copy in the viewed session hides the thread only
-     * once it is done or skipped there.
-     */
-    expect(view).toMatch(/SELECT i\.id, i\.session_id, i\.parent_id, i\.title, i\.state/);
-    expect(view).toMatch(/if \(String\(i\.session_id\) === String\(session\.id\) && i\.state !== 'done' && i\.state !== 'skipped'\) continue;/);
   });
 
   it('Still running is re-read after a change in this session, not patched by id', () => {
@@ -134,23 +94,6 @@ describe('On-Going is a view, not a place', () => {
     expect(view).toMatch(/s\.session_no, s\.title AS session_title/);
   });
 
-  it('ignores What happened, which is a record and not a thread', () => {
-    /*
-     * Those cards carry no state in the UI, but they can still hold one:
-     * a beat dragged there keeps whatever it had. Without this, filing a
-     * thread under "this happened" would leave it running for ever in
-     * every later session.
-     */
-    expect(view).toMatch(/i\.section <> 'outcome'/);
-  });
-
-  it('and so does the count the session list shows', () => {
-    // Same reasoning, and a count that disagreed with the list under it
-    // is the kind of thing nobody reports and everybody distrusts.
-    const list = route("app.get('/api/campaigns/:campaignId/sessions'");
-    const sub = list.slice(list.indexOf("i.state = 'on-going'"));
-    expect(sub).toMatch(/i\.section <> 'outcome'/);
-  });
 });
 
 describe('items', () => {
@@ -1161,5 +1104,74 @@ describe('one date formatter, not three', () => {
     const j = readFileSync(path.join(root, 'frontend/src/pages/Journal/JournalPanel.jsx'), 'utf8');
     expect(j).toMatch(/import \{ inGameDate \} from '@\/data\/calendar'/);
     expect(j).not.toMatch(/^function inGameDate\(/m);
+  });
+});
+
+describe('Still running — the rule itself (lib/sessionThreads.js)', () => {
+  /*
+   * Run, not read as text: the rule is a pure function over rows, shared by
+   * the session view and the session list's "N running", so the two give
+   * the same answer. They disagreed — "2 running" in the picker, one thread
+   * on the page — when each counted its own way.
+   */
+  const { indexCampaign, stillRunning, threadCount } = require('../lib/sessionThreads.js');
+
+  // Sessions in the campaign's order; cards with the fields the rule reads.
+  const S = [{ id: 25 }, { id: 26 }, { id: 27 }];
+  const card = (id, session_id, title, state = 'on-going', extra = {}) =>
+    ({ id, session_id, parent_id: null, title, state, section: 'beats', ...extra });
+  const titles = (items, sid) => stillRunning(indexCampaign(S, items), sid)
+    .map((i) => `${i.title}@${i.session_id}`).sort();
+
+  it('lists on-going cards from earlier sessions only — not this one, not later ones', () => {
+    const items = [card(1, 25, 'A'), card(2, 26, 'B'), card(3, 27, 'C')];
+    expect(titles(items, 26)).toEqual(['A@25']);
+  });
+
+  it('not What happened, and not a card in any other state', () => {
+    const items = [card(1, 25, 'A', 'on-going', { section: 'outcome' }), card(2, 25, 'B', 'ready')];
+    expect(titles(items, 26)).toEqual([]);
+  });
+
+  it('a thread carried through several sessions shows once, from the latest earlier one', () => {
+    const items = [card(1, 25, 'Thread'), card(2, 26, 'Thread')];
+    expect(titles(items, 27)).toEqual(['Thread@26']);
+  });
+
+  it('the session being viewed: its own on-going copies do NOT empty the list', () => {
+    const items = [card(1, 25, 'Thread'), card(2, 26, 'Thread')];
+    expect(titles(items, 26)).toEqual(['Thread@25']);
+  });
+
+  it('…but a copy settled there — done or skipped — retires the thread', () => {
+    for (const st of ['done', 'skipped']) {
+      expect(titles([card(1, 25, 'Thread'), card(2, 26, 'Thread', st)], 26)).toEqual([]);
+    }
+  });
+
+  it('a later copy that lost its ancestors still supersedes ("Prep › Thread" → "Thread")', () => {
+    const items = [card(1, 25, 'Prep', 'in-preparation'), card(2, 25, 'Thread', 'on-going', { parent_id: 1 }),
+      card(3, 26, 'Thread')];
+    expect(titles(items, 27)).toEqual(['Thread@26']);
+  });
+
+  it('untitled cards are never treated as copies of each other', () => {
+    expect(titles([card(1, 25, ''), card(2, 26, '')], 27)).toEqual(['@25', '@26']);
+  });
+
+  it('counts threads the way the page does — a card under a listed parent is not another one', () => {
+    const items = [card(1, 25, 'City'), card(2, 25, 'People inside', 'on-going', { parent_id: 1 }), card(3, 25, 'Other')];
+    const rows = stillRunning(indexCampaign(S, items), 26);
+    expect(rows).toHaveLength(3);
+    expect(threadCount(rows)).toBe(2);
+  });
+
+  it('the session list and the view both use it', () => {
+    expect(source).toMatch(/require\('\.\/lib\/sessionThreads'\)/);
+    const list = route("app.get('/api/campaigns/:campaignId/sessions'");
+    expect(list).toMatch(/ongoing_count: threadCount\(stillRunning\(threads, s\.id\)\)/);
+    expect(list).not.toMatch(/AS ongoing_count/);
+    const view = source.slice(source.indexOf('async function sessionOnGoing('));
+    expect(view.slice(0, 300)).toMatch(/stillRunning\(await campaignThreadIndex\(pool, campaignId\), session\.id\)/);
   });
 });

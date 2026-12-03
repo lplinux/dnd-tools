@@ -70,6 +70,14 @@ describe('it is the DM\'s alone', () => {
         expect(body, `${m[2]} is not DM-only`).toMatch(/requireRole\(\['dm'(, 'admin')?\]\)/);
         continue;
       }
+      // The DM's campaign search reads it too, for the DM who owns the
+      // campaign and nobody else — not the member gate.
+      if (m[2].startsWith('/api/campaigns/:campaignId/search')) {
+        expect(body, `${m[2]} is not DM-only`).toMatch(/requireRole\(\['dm', 'admin'\]\)/);
+        expect(body, `${m[2]} is not owner-only`).toMatch(/await dmOwnsCampaign\(/);
+        expect(body, `${m[2]} uses the member gate`).not.toMatch(/canAccessCampaign/);
+        continue;
+      }
       offenders.push(`${m[1].toUpperCase()} ${m[2]}`);
     }
     expect(offenders, 'a route outside the paths group reads character_paths').toEqual([]);
@@ -195,7 +203,9 @@ describe('the page', () => {
      * real, selectable value — using null for both would make the party
      * unselectable.
      */
-    expect(panel).toMatch(/const \[who, setWho\] = useState\(undefined\)/);
+    // Unpicked unless a link (Search) names the seat or the party.
+    expect(panel).toMatch(/initialWho = undefined/);
+    expect(panel).toMatch(/const \[who, setWho\] = useState\(initialWho\)/);
     expect(panel).toMatch(/who === undefined \? \(roster\[0\]\?\.id \?\? null\) : who/);
     expect(consts).toMatch(/playerId == null \? i\.player_id == null/);
   });

@@ -34,6 +34,7 @@ import { useConfirm } from '@/contexts/ConfirmContext';
 import { minCrossingOrder, median } from '@/components/graph/ordering';
 import { usePinch } from '@/hooks/usePinch';
 import { matchesAll, queryTerms } from '@/data/highlight';
+import { foldNpcLinks, redundantConnectionIds } from './backstoryLinks';
 
 /** One shared empty array, so a missing list keeps a stable identity. */
 const EMPTY = [];
@@ -97,7 +98,7 @@ const REL_TEXT_LIGHT = {
 // ─────────────────────────────────────────────────────────────────────────────
 // Build node map (pure function — no DOM side effects)
 // ─────────────────────────────────────────────────────────────────────────────
-function buildNodes(players, relationships, npcs, crossConns) {
+function buildNodes(players, relationships, npcs, crossConns, npcByRel = new Map()) {
   const nodes = {};
 
   // Which NPC ids appear in any cross-connection?
@@ -305,6 +306,16 @@ function buildNodes(players, relationships, npcs, crossConns) {
     if (!moved) break;
   }
 
+  // A relationship that IS an NPC: its circle carries the NPC's ring and
+  // life badge, and its tooltip says who they are.
+  npcByRel.forEach((npc, relId) => {
+    const node = nodes[`r_${relId}`];
+    if (!node) return;
+    node.npcName = npc.name;
+    node.tooltip = `${node.tooltip || node.label}\n🧟 Is the NPC ${npc.name}`;
+    if (npc.life_state === 'dead' || npc.life_state === 'unknown') node.life = npc.life_state;
+  });
+
   return nodes;
 }
 
@@ -474,9 +485,10 @@ function drawAll(canvas, nodes, relationships, crossConns, vp) {
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.quadraticCurveTo(cpx, cpy, x2, y2);
-    ctx.strokeStyle = c.is_public ? C.gold : C.red;
+    // "Same person" — a backstory link, not a DM connection: solid green.
+    ctx.strokeStyle = c.sameAs ? '#7ab050' : c.is_public ? C.gold : C.red;
     ctx.lineWidth   = 1.5 * sc;
-    ctx.setLineDash([5, 3]);
+    ctx.setLineDash(c.sameAs ? [] : [5, 3]);
     ctx.stroke();
     ctx.setLineDash([]);
 
@@ -515,22 +527,33 @@ function drawAll(canvas, nodes, relationships, crossConns, vp) {
     }
     ctx.fill();
     ctx.stroke();
+    // A relationship that is an NPC: the NPC's green ring around its own.
+    if (n.npcName) {
+      ctx.beginPath();
+      ctx.arc(sx(n.x), sy(n.y), r + 3 * sc, 0, Math.PI * 2);
+      ctx.strokeStyle = '#7ab050';
+      ctx.lineWidth   = 1.5 * sc;
+      ctx.stroke();
+    }
 
     // Life badge on an NPC: a small disc on the circle's upper right, ☠ for
     // dead and ? for unknown — the same two marks the NPC list uses. Drawn
     // on the circle rather than beside the name, so it survives the label
     // being cut short.
     if (n.life) {
-      const br = Math.max(4, 5.5 * sc);
+      // A floor that does not shrink with the zoom: a tree fitted to the
+      // screen opens well below 1×, and at that scale the disc was 4px with
+      // a 6px ☠ — a dot nobody reads as a skull.
+      const br = Math.max(7, 5.5 * sc);
       const bx = sx(n.x) + r * 0.72, by = sy(n.y) - r * 0.72;
       ctx.beginPath();
       ctx.arc(bx, by, br, 0, Math.PI * 2);
       ctx.fillStyle   = n.life === 'dead' ? '#7a1f1f' : (isLight ? '#d8d0c0' : '#3a3428');
       ctx.strokeStyle = n.life === 'dead' ? '#e06060' : C.textDim;
-      ctx.lineWidth   = 1 * sc;
+      ctx.lineWidth   = Math.max(1, 1 * sc);
       ctx.fill();
       ctx.stroke();
-      ctx.font         = `bold ${Math.max(6, Math.round(7 * sc))}px sans-serif`;
+      ctx.font         = `bold ${Math.max(10, Math.round(7 * sc))}px sans-serif`;
       ctx.fillStyle    = n.life === 'dead' ? '#ffd8d8' : C.text;
       ctx.textAlign    = 'center';
       ctx.textBaseline = 'middle';
@@ -597,13 +620,16 @@ function TreeCanvas({ players, relationships, npcs, crossConnections, hiddenPlay
       type === 'player' ? hidden.has(id)
         : type === 'relationship' ? (relById.get(id) ? hidden.has(relById.get(id).player_id) : false)
           : false);
+    const visRels = relationships.filter(r => !hidden.has(r.player_id));
+    const folded = foldNpcLinks(visRels, npcs, crossConnections.filter(c =>
+      !ownerHidden(c.from_entity_type, c.from_entity_id) && !ownerHidden(c.to_entity_type, c.to_entity_id)));
     return {
       players: players.filter(p => !hidden.has(p.player_id)),
-      relationships: relationships.filter(r => !hidden.has(r.player_id)),
-      crossConnections: crossConnections.filter(c =>
-        !ownerHidden(c.from_entity_type, c.from_entity_id) && !ownerHidden(c.to_entity_type, c.to_entity_id)),
+      relationships: visRels,
+      crossConnections: folded.crossConnections,
+      npcByRel: folded.npcByRel,
     };
-  }, [players, relationships, crossConnections, hiddenPlayers]);
+  }, [players, relationships, npcs, crossConnections, hiddenPlayers]);
 
   const redraw = useCallback(() => {
     const c = canvasRef.current;
@@ -618,7 +644,7 @@ function TreeCanvas({ players, relationships, npcs, crossConnections, hiddenPlay
     if (!c || !w) return;
     const W = w.clientWidth, H = w.clientHeight;
     c.width = W; c.height = H;
-    nodesRef.current = buildNodes(vis.players, vis.relationships, npcs, vis.crossConnections);
+    nodesRef.current = buildNodes(vis.players, vis.relationships, npcs, vis.crossConnections, vis.npcByRel);
     // Only auto-fit the first time this canvas mounts (initial load / campaign
     // switch remounts it via the spinner). Later data changes — adding, editing,
     // hiding a player or a connection — redraw in place and keep zoom/pan.
@@ -814,7 +840,7 @@ function buildEntityOptions(players, relationships, npcs) {
 // ─────────────────────────────────────────────────────────────────────────────
 // Connection row
 // ─────────────────────────────────────────────────────────────────────────────
-function ConnRow({ conn, players, relationships, npcs, onEdit, onDelete, onToggle }) {
+function ConnRow({ conn, players, relationships, npcs, onEdit, onDelete, onToggle, redundant = false }) {
   const from = getEntityLabel(conn.from_entity_type, conn.from_entity_id, players, relationships, npcs);
   const to   = getEntityLabel(conn.to_entity_type,   conn.to_entity_id,   players, relationships, npcs);
   return (
@@ -827,6 +853,12 @@ function ConnRow({ conn, players, relationships, npcs, onEdit, onDelete, onToggl
         {!conn.is_public && (
           <span className="inline-block mt-0.5 text-[0.65rem] border border-border px-1 rounded-sm text-text-muted">
             🔒 DM only
+          </span>
+        )}
+        {redundant && (
+          <span className="inline-block mt-0.5 ml-1 text-[0.65rem] border border-[var(--gold-dim)] px-1 rounded-sm text-gold"
+            title="A backstory relationship is already linked to this NPC, so the tree draws them as one person. Delete this unless its label says something the link does not.">
+            ↺ repeats a backstory link
           </span>
         )}
       </div>
@@ -985,6 +1017,8 @@ export function CharTreeTab({ campaignId, fill = false }) {
     });
   }, [crossConnections, peopleTerms, players, relationships, npcs]);
   const entityOptions    = buildEntityOptions(players, relationships, npcs);
+  const redundantIds     = useMemo(
+    () => redundantConnectionIds(relationships, crossConnections), [relationships, crossConnections]);
 
   async function handleSave(form) {
     if (editConn) {
@@ -1114,7 +1148,14 @@ export function CharTreeTab({ campaignId, fill = false }) {
       {/* Cross-connections list */}
       <div>
         <div className="flex items-center justify-between mb-2">
-          <h4 className="font-display text-gold uppercase tracking-wider text-xs">DM Cross-Connections</h4>
+          <h4 className="font-display text-gold uppercase tracking-wider text-xs">
+            DM Cross-Connections
+            {redundantIds.size > 0 && (
+              <span className="ml-2 normal-case tracking-normal font-body text-[0.7rem] text-text-muted">
+                · {redundantIds.size} repeat a backstory link (marked ↺)
+              </span>
+            )}
+          </h4>
           <Button variant="accent" onClick={() => { setEditConn(null); setConnModal(true); }}>
             <Plus size={12} className="inline mr-1"/> Add
           </Button>
@@ -1144,7 +1185,7 @@ export function CharTreeTab({ campaignId, fill = false }) {
                 {list.length === 0
                   ? <p className="text-text-dim text-xs italic py-2">None.</p>
                   : list.map(c => (
-                    <ConnRow key={c.id} conn={c}
+                    <ConnRow key={c.id} conn={c} redundant={redundantIds.has(c.id)}
                       players={players} relationships={relationships} npcs={npcs}
                       onEdit={cc => { setEditConn(cc); setConnModal(true); }}
                       onDelete={handleDelete} onToggle={handleToggle}

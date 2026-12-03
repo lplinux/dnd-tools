@@ -88,6 +88,18 @@ Type one or more names (comma-separated) in the input and click **Add**.
 
 Click the **✕** next to an NPC name. Deletion is blocked if the NPC is currently used as an actor in any timeline event — remove it from those events first.
 
+### People from the characters' backstories
+
+The panel above the NPC table lists every person the players wrote into their characters' relationships. For each one:
+
+- **Link** — this person *is* an existing NPC. A name that matches an NPC is preselected.
+- **Make NPC** — they turned up in play. Creates a **hidden** NPC marked *from a backstory* (a scroll beside the name) and links it. The player's description is copied into Private info.
+- **Keep as backstory** — they stay on the sheet only and stop being offered. *Review again* undoes it.
+
+An NPC can be linked from several characters. On the Char Tree it stays in the NPC row with a solid green line to each relationship that is them; a hand-drawn connection that only repeats a link is marked *↺ repeats a backstory link* in the connections list. A player sees a link only once the NPC is revealed. Deleting the NPC unlinks the relationship and keeps what the player wrote.
+
+Each NPC's **Origin** (the setting's own, or from a backstory) can be changed in its edit dialog and filtered in the list.
+
 ---
 
 ## Journal
@@ -145,8 +157,15 @@ entries happened at the same secret place. You still see both.
 ## Search
 
 One box over everything written down about this campaign: the journal, the campaign diary, every
-player's diary, locations, NPCs, timeline events, the character sheets, your own DM notes, and
-the item cards actually granted to someone.
+player's diary, locations, NPCs, timeline events, the character sheets, your own DM notes, every
+session's prep cards and the campaign backlog, every Evolution card, the Char Tree connections, the
+item cards actually granted to someone, and the homebrew the campaign uses. A session card says
+which session, section and state it is in; the newest session comes first, so a thread carried
+forward is found where it lives now. A card carried unchanged through several sessions is one result — the newest
+copy, naming the sessions of the others ("also in 28–30"); a copy whose title or text was edited
+is a result of its own. An Evolution card names the character (or the party), its column
+and its state. A connection reads "From → To" and is found by its label, its notes, or either end's
+name; one players cannot see says so.
 
 Accents are ignored in both directions — `thea` finds *Théa* and so does `théa` — and every word
 you type has to appear somewhere in a result, though not all in the same field, so

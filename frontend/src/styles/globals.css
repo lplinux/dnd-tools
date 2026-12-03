@@ -473,3 +473,14 @@ mark.search-hit {
   .md-table thead { display: table-header-group; }
   .md-table tr { break-inside: avoid; }
 }
+
+/* "Open in the module" from Search: the entry it opened on, marked for a
+   moment so the eye lands on it (utils/flashEntry.js). */
+@keyframes entry-flash {
+  0%, 60% { box-shadow: 0 0 0 2px var(--gold); background-color: var(--gold-glow); }
+  100%    { box-shadow: 0 0 0 2px transparent; }
+}
+.entry-flash { animation: entry-flash 3s ease-out; border-radius: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .entry-flash { animation: none; box-shadow: 0 0 0 2px var(--gold); }
+}

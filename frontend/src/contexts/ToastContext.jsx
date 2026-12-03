@@ -48,7 +48,7 @@ export function ToastProvider({ children }) {
       {/* Toast container */}
       <div
         aria-live="polite"
-        className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[9999] flex flex-col gap-2 pointer-events-none"
+        className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[9999] flex flex-col gap-2 pointer-events-none print:hidden"
       >
         {toasts.map((t) => (
           <div

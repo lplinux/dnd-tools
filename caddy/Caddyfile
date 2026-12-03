@@ -1,0 +1,27 @@
+# caddy/Caddyfile — HTTPS in front of the app, for local use.
+#
+# Started by run.sh only when ENABLE_HTTPS=true (the `https` compose profile).
+# Caddy terminates TLS with a certificate from its own local CA and forwards
+# plain HTTP to the app container. The app is told about this one proxy hop
+# (TRUST_PROXY_HOPS=1), which also makes its session cookie Secure.
+#
+# What the app relies on, and Caddy's reverse_proxy does by default:
+#   - X-Forwarded-Proto: https  — without it Express thinks the request is
+#     plain HTTP and never sends the Secure session cookie: nobody can log in.
+#   - X-Forwarded-For replaced, not appended to — Caddy ignores a client's own
+#     X-Forwarded-For unless `trusted_proxies` is set, which it is not here. So
+#     the one hop the app trusts is this one, and the login limiter keys on a
+#     real address rather than on a header the caller chose.
+
+{
+	# Nothing to install into: the CA lives in the caddy_data volume, and the
+	# host's browser is told to trust it by hand (see run.sh's banner).
+	skip_install_trust
+	# HTTPS only. Port 80 is not published, so a redirect listener is noise.
+	auto_https disable_redirects
+}
+
+https://{$HTTPS_HOST:localhost} {
+	tls internal
+	reverse_proxy dnd-tools:{$APP_PORT:3080}
+}

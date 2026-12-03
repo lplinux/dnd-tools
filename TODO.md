@@ -186,9 +186,22 @@ is rooted at 16px with nothing below 10.4px. What is left of the original survey
 
 ## Small Fixes:
 - [ ] A folded heading stays folded when changing accounts. It should not (if possible).
+- [ ] NPC Sheet: **Fill in a name and an AC and press Save.** The note disappears, a Delete
+      button appears, and the row's ⚔ turns gold — without the table jumping or
+      losing your scroll position. This is not automatic. I need to refresh the browser for the icon to change.
+- [ ] Search NPC box should be smaller, so all the filters are side by side.
+- [ ] Share timeline button colors are wrong and doesn't show clearly. Also, the copy pup up is from the browser and it's not following the other copy standards
+- [ ] Session Prep, *in-game date* picker should allow to set "Today" as fast selector
+- [ ] Session Prep, **Edit a played session's date** — the marker should follow the correction. Today's marker is moved 1 day before the selected date and that's wrong
+- [ ] **Manage Campaigns → 🌱 Evolution.** Pick a character along the top; the three groups should each show a count and open on click. Count should appear with the name and not on the opposite side
+- [ ] **Mark a card On-Going, see it in a later session's Still Running, then drag it into *What happened*.** It should leave Still Running — it is a record now, not a thread. The count beside the session in the list should agree. This is not happening. The still running from "previous session" continues appearing.
+- [ ] Note for later, not a QA item: the bundle still declares **version 5** although it now carries a `sessions` key. Nothing reads that number — the import is field-driven — and the unmerged `npc-management-feature` branch has already claimed 6. It is in `TODO.md` to reconcile when those branches meet. - Not sure what this is, but fix it
 
 ---
 
 ## Personal Work:
 - [ ] Set new Pins for locations
 - [ ] Build a map with the locations
+- [X] Fix manual connections from Players to NPCs
+- [X] Import missing NPCs from Players Relationships
+- [ ] Update psql to version 16

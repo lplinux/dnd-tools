@@ -101,7 +101,9 @@ export default function SurveyBubble() {
   return (
     <>
       {next && !open && (
-        <div className="fixed bottom-4 right-4 z-40 max-w-[22rem]">
+        // Not on paper: it is a nudge for whoever is at the screen, and
+        // printing a sheet put it on top of the sheet's text.
+        <div className="fixed bottom-4 right-4 z-40 max-w-[22rem] print:hidden">
           <div className="bg-surface2 border border-[var(--gold-dim)] rounded-sm shadow-xl p-3
                           flex flex-col gap-2">
             <div className="flex items-start gap-2">

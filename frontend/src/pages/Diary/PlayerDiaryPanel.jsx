@@ -16,6 +16,8 @@ import PrintNotesButton from './PrintNotesButton';
 
 export default function PlayerDiaryPanel({
   isDM, entries, myPlayerId, campaignName, onNew, onEdit, onDelete, links, onLinkClick,
+  // An entry a link opened on (Search): its player's tab is the one shown.
+  focusId = null,
 }) {
   const byPlayer = new Map();
   if (isDM) {
@@ -32,9 +34,11 @@ export default function PlayerDiaryPanel({
   // disappears (campaign switched, player deleted).
   useEffect(() => {
     if (!isDM) return;
+    const focused = focusId != null && entries.find((e) => String(e.id) === String(focusId));
+    if (focused) { setActive(focused.player_name || 'Unassigned'); return; }
     if (names.length && (active === null || !byPlayer.has(active))) setActive(names[0]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isDM, names.join('|')]);
+  }, [isDM, names.join('|'), focusId]);
 
   if (isDM) {
     if (!names.length) {
@@ -65,6 +69,7 @@ export default function PlayerDiaryPanel({
           {active}&apos;s diary, read-only — you can read it, but only they can edit or delete their own entries.
         </p>
         <GroupedEntries
+          entryKind="player-diary"
           entries={list}
           field="category"
           ungroupedLabel="Uncategorised"
@@ -103,6 +108,7 @@ export default function PlayerDiaryPanel({
         <Button variant="accent" onClick={onNew}>＋ New entry</Button>
       </div>
       <GroupedEntries
+          entryKind="player-diary"
         entries={entries}
         field="category"
         ungroupedLabel="Uncategorised"

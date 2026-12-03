@@ -13,15 +13,6 @@ PC Sheet / Journey Map / Manage Campaign fix batch that went with it.
 
 ---
 
-## Survey results, answer by answer
-
-- [ ] **An attributed survey with scale questions**: under each question, every answer shows its
-      score (coloured like the table) next to the comment, the asking, and the player.
-- [ ] **A score given with no comment** is listed too, with "No comment."
-- [ ] **An anonymous survey**: the same, with no names, listed highest score first.
-
----
-
 ## Tables in Markdown, and journal groups by name
 
 - [ ] On a phone, a wide table scrolls sideways inside the entry, not the whole page.
@@ -32,8 +23,9 @@ PC Sheet / Journey Map / Manage Campaign fix batch that went with it.
 
 ## Homebrew on sheets, export/import, and four fixes
 
-- [-] **Char Tree**: mark a connected NPC dead — a ☠ disc on its circle, *Dead* in its tooltip;
-      unknown shows ?. Both in the legend.
+- [ ] **Char Tree**: mark a connected NPC dead — a ☠ disc on its circle, *Dead* in its tooltip;
+      unknown shows ?. Both in the legend. *Retest: the disc no longer shrinks with the zoom — it
+      was a 4px dot on a tree fitted to the screen.*
 
 ## Homebrew — library and spells
 
@@ -41,106 +33,10 @@ PC Sheet / Journey Map / Manage Campaign fix batch that went with it.
 
 ---
 
-## NPC stat blocks
-
-- [ ] **Open the NPCs tab.** Each name has a ⚔ beside it — faint for NPCs with no
-      stat block, gold for ones that have. Hovering should say which.
-- [ ] **Click a faint one.** A full-screen sheet opens, empty, with a note saying
-      there is no stat block yet. The row behind it should NOT also open the
-      reading card.
-- [ ] **Fill in a name and an AC and press Save.** The note disappears, a Delete
-      button appears, and the row's ⚔ turns gold — without the table jumping or
-      losing your scroll position.
-- [ ] **Close and re-open it.** What you typed is still there.
-- [ ] **Use the SRD import inside the sheet** to pull a creature; it should fill
-      the fields as it does on a PC sheet.
-- [ ] **Print from inside the sheet** — you should get the parchment stat block,
-      not the app's dark theme.
-- [ ] **Delete the stat block.** The NPC stays, the ⚔ goes faint again.
-- [ ] **Delete an NPC that has one** — no error, and no orphan left behind.
-- [ ] **Close the stat-block modal** with the ✕, with Escape, and by clicking the
-      backdrop. The page must stay up — this used to go black.
-- [ ] **Anyone who ticked "needs a sheet" before this release**: those NPCs should
-      come up gold, with an empty sheet waiting, rather than losing the mark.
-- [ ] **As a player**, nothing about stat blocks should be visible anywhere.
-- [ ] **Export and re-import the campaign** — the stat blocks come back with it.
-
----
-
 ## NPC relationships on the card
 
-- [ ] **Click an NPC's name** to open the reading card. Under the notes there is a
-      **Relationships** block listing who they are connected to, with → or ← for
-      which way the edge points and the label you wrote on the Char Tree.
-- [ ] **As the DM** you should see every edge, including ones marked hidden (tagged
-      *hidden*) and any notes you wrote on them.
-- [ ] **As a player** you should see only the public edges, no notes, no *hidden*
-      tags — and no edge pointing at an NPC the party has not met, even if that
-      edge itself is public.
-- [ ] **An NPC with no relationships** shows no block at all, not an empty one.
-
----
-
-## Filtering the NPC list
-
-- [ ] **With more than three NPCs**, a row of filters appears under the search box.
-- [ ] **Filter by a place** — only NPCs standing there. The list offers only places
-      that actually have someone in them, plus *— no location —*.
-- [ ] **Filter by status** — Alive should include NPCs you never set a status on.
-- [ ] **Filter by Revealed / Not met yet.**
-- [ ] **Combine a filter with the search box** — they narrow together.
-- [ ] **The count** on the right reads "N of M" and tracks what you do.
-- [ ] **Filter everything out** — it should say no NPC matches those filters, not
-      "No NPCs yet", and **Clear** should bring them all back.
-
----
-
-## Markdown in the last few places
-
-- [ ] **A DM note** with `**bold**`, a `- list` and a `# heading` renders them, on
-      the DM's view and on the player's shared copy.
-- [ ] **A long DM note** (PC Sheet → DM Notes) shows a few lines and **Read more**. Read more
-      opens the whole note in a pop-up; Esc or ✕ closes it. A short note has no button.
-- [ ] **An inventory item's notes** likewise.
-- [ ] **A timeline event's description** likewise — and the quote marks that used
-      to wrap it are gone.
-- [ ] **Search for a word in a DM note or an event**, open the result: it should
-      render the same way the tab does, not show the asterisks.
-- [ ] **The NPC list's description column** should still show plain truncated text,
-      not rendered markup.
-- [ ] **Put markdown in your character's Public Information**, then open the **share
-      link** — it should render, not show the asterisks. The editor should say so.
-- [ ] **Print the PC sheet** — Public and Private Information render too, in the
-      sheet's own type rather than the app's colours, and so do the DM notes.
-- [ ] **Search for a word inside Public Information** and open the result: rendered.
-      Search for one inside **Story or Traits**: still plain, which is correct.
-
----
-
-## Granting an item from the library
-
-- [ ] **Open Grant from library** — items are in alphabetical order.
-- [ ] **With more than seven**, a search box appears; it matches name, type and
-      rarity.
-- [ ] **Search for something absent** — a "nothing matches" line, not an empty box.
-- [ ] **Grant one, then re-open the modal** — the search box is empty again, not
-      still filtered by what you typed last time.
-- [ ] **An item that evolves** shows *tier N of M* in gold beside its rarity; an
-      ordinary item shows nothing extra.
-
----
-
-## Item cards: mastery, damage types, labels
-
-- [ ] **Edit a weapon.** There is a **Mastery** select under Properties, offering the eight.
-      Pick one; it should show on the card beside the properties, and on a printed card.
-- [ ] **Damage Type is chips now** — add two (say Fire and Cold) and check both resolve to an
-      SRD lookup on the card, separately.
-- [ ] **A long damage line should survive.** Paste something over 60 characters and reopen the
-      card; it used to be cut off mid-word.
-- [ ] **The labels should read as labels** — bolder than their values, on the preview and on
-      the printed card.
-- [ ] **Print a card** and confirm nothing about the layout moved.
+- [-] **A line to a character's relative** (a family/social node on the Char Tree) shows as
+      "Name (Character's)" with 👪; a relative marked DM-only is left out for players.
 
 ---
 
@@ -163,127 +59,20 @@ that counts, and this is the item worth spending a sheet on.
 
 ## A session's in-game date
 
-- [ ] **Edit a session** — there are two dates, and only two: *Date played* (the real evening)
-      and ONE *in-game date* picker. Set the in-game one; it should show beside the title with
-      a 🗓.
-- [ ] **Put a timeline event a few days after that date** — it should appear under *Around
-      this date*, counted in days.
-- [ ] **An event that started before and is still running** should appear too, labelled
-      *under way* rather than counted.
-- [ ] **An event months away should not appear.** The window is the next 30 days.
-- [ ] **Move the session's date** — the list should redraw for the new date, not keep the old.
-- [ ] **A session with no in-game date** should show no panel at all, and no error.
-- [ ] **Mark a session played.** It should ask for the in-world date, defaulted to the
-      campaign's Today marker, and warn in the same box if *What happened* is empty.
-- [ ] **After saving**, Settings → Today Marker should read the date you gave.
-- [ ] **Mark it Prepared again** — no question, the marker should stay where it was, **and the
-      session should keep its date**. Re-open Edit to check; un-marking used to be able to
-      clear it.
-- [ ] **Edit a played session's date** — the marker should follow the correction.
-- [ ] **Open Edit on a session you marked played.** The in-game date should be the one you
-      gave in that dialog, in the single picker.
-- [ ] **Open Edit on a session with no in-game date** — the year, month and day should all
-      read "—", not a blank year beside "Hammer 1".
-- [ ] **The Journal's date picker** should behave the same way; it shares the control.
-- [ ] **The journal's dates should be unchanged** — it now shares the session's formatter.
+- [-] **Edit a played session's date** — the marker should follow the correction.
 
 ---
 
 ## NPCs, and two data fixes
 
-- [ ] **Sign out with cards in the Item Cards print set**, then sign in as someone else in the
-      same tab. The set should be empty. Your theme should be unchanged.
-- [ ] **Export a campaign.** If it is over 50 MB you should get a warning naming the size — and
+- [] **Export a campaign.** If it is over 50 MB you should get a warning naming the size — and
       the file should still be saved.
 - [ ] **Try importing something too large** (or set `BODY_LIMIT_MB=1` and import anything). The
       error should be a readable sentence, not "Unexpected token <".
-- [ ] **The NPCs tab**: the eye sits next to each name; dead NPCs show a 💀 skull, unknown a
-      question mark, and the living nothing at all. Hovering either should name it.
-- [ ] **Open a dead NPC's card** — the same skull should sit beside the name there.
-- [ ] **Edit an NPC** — Status and Stat block are in the form, and saving keeps them.
-- [ ] **Open an NPC card** — it should be noticeably bigger and easier to read than before.
-- [ ] **As a player**: a revealed NPC's card should show the description **and the public
-      info** — that is what the party has worked out, and the card is where they read it. No
-      private notes, no status, no stat-block marker.
-- [ ] **Relationships on a card** — the DM sees all of them with notes; a player sees only the
-      ones you have marked public in the Char Tree, and none pointing at someone they have not
-      met.
-
----
-
-## Full-screen dialogs and the bigger type
-
-This one is all eyes — nothing here can be checked by a test.
-
-- [ ] **Open a diary entry, a journal entry and a session card.** Each should fill the screen,
-      with the entry text in a centred column rather than edge to edge.
-- [ ] **Edit each of them** — the text boxes should be tall, not a thin strip in a big window.
-- [ ] **A timeline event, read and edited.** The form should be two columns on a wide screen
-      and one on a narrow one; the player and connection lists should be taller than before.
-- [ ] **The NPC editor** should be about twice as wide, with roomier description boxes.
-- [ ] **Confirms, login and Manage HP should be unchanged** — small is right for them.
-- [ ] **Everything should read slightly larger**, and the smallest labels — tab counts, state
-      chips, "(you)" — should no longer need squinting.
-- [ ] **Print a PC sheet and an item card.** Both should be exactly as before; print is pinned
-      to the old basis on purpose. This is the one with a real regression risk.
-- [ ] **A `###` heading inside an entry** should look like a heading, not a caption.
-
----
-
-## Character evolution (🌱 Evolution tab)
-
-- [ ] **Manage Campaigns → 🌱 Evolution.** Pick a character along the top; the three groups
-      should each show a count and open on click.
-- [ ] **Add a card in each of the three groups**, nest a sub-card under one, and check the
-      sub-card stays with its parent's character and group.
-- [ ] **There should be no "What they have revealed" group** — that belongs in the Campaign
-      Journal as a DM-only entry under its own category. If you had already added one before
-      this change, it is now under Learning paths, moved rather than deleted, for you to
-      refile.
-- [ ] **The third group reads "✨ Homebrew"**, not "Homebrew spells". Anything you filed there
-      before the rename should still be in it.
-- [ ] **Characters are listed alphabetically**, with 🎲 The party always last.
-- [ ] **Switch character** — the cards should follow the selection, and 🎲 The party should
-      have its own set.
-- [ ] **Mark a parent Done** — its sub-cards should go Done with it. **Mark one Running** —
-      only that card should change.
-- [ ] **Edit a card that is already Done** — the state must survive the edit.
-- [ ] **`[[<NPC name>]]` in a body** should resolve to the NPC card, as it does elsewhere.
-- [ ] **Delete a card with sub-cards** — they should all go, without the page reloading or
-      jumping to the top.
-- [ ] **The private bit, worth checking once:** log in as a player and confirm there is no way
-      to reach any of this. There is no route for it, but your eyes are the test that counts.
 
 ---
 
 ## API tokens, and the TLS switch
-
-### Tokens
-
-- [ ] **Account menu (header) → API Tokens.** It should open a dialog, and be reachable from
-      any page and by any logged-in user, not just a DM.
-- [ ] **Create one, copy it, close the box** — it should never be shown again, and the list
-      should never show the secret.
-- [ ] It should **no longer appear** in Manage Campaigns → ⚙️ Settings.
-- [ ] **Use it**: `curl -H "Authorization: Bearer dnd_…" http://localhost:3080/api/campaigns`.
-      No cookie, no CSRF header, should just work.
-- [ ] **A read-only token should refuse a PUT**, and **neither scope should be able to DELETE**.
-- [ ] **Revoke one** — whatever was using it should stop immediately.
-- [ ] **`used` should fill in** after a call (within a minute; it is written at most once a
-      minute on purpose).
-- [ ] The three things it must refuse: `/api/tokens`, `/api/auth/change-password`, `/api/users`.
-- [ ] **The browser must be unaffected** — logging in, editing, and CSRF should behave exactly
-      as before.
-
-### Discovery
-
-- [ ] **`curl -H "Authorization: Bearer dnd_…" .../api/discover`** — should list every route
-      with `allowed` true or false, and a `why` on each refusal.
-- [ ] **The same call with a read-only token** should mark every POST/PUT/PATCH refused.
-- [ ] **Anonymous should get 401.**
-- [ ] **As a player** (session), DM-only routes should read `needs role: dm or admin`.
-- [ ] Spot-check the promise: pick a route it marks `allowed` and call it; pick one it refuses
-      and confirm it really is refused.
 
 ### TLS
 
@@ -303,99 +92,11 @@ All three were written down as open questions when the feature shipped. Each is 
 covered by tests that were each proved to fail when the guard is reverted, and exercised live
 against a scratch Postgres (34 checks).
 
-### Every state cascades
-
-- [ ] **Change a parent card to each of the five states** — every sub-card beneath it, to any
-      depth, should take the same state, without the page reloading.
-- [ ] **Then change one sub-card on its own** — only that card (and its own sub-cards) change;
-      the parent keeps its state.
-
-### Dragging between sections
-
-- [ ] **Drag a beat into *What happened*.** The strip at the foot of each section is the
-      target, and it should now appear for a drag that started anywhere — it is the only
-      target an empty section has, and *What happened* usually is empty.
-- [ ] **It should be labelled "Move to …"** when the drag came from another section, and
-      unlabelled when you are just reordering within the one you are in.
-- [ ] **Its sub-cards must come too.** Drag a card that has a couple of levels under it and
-      check they all land in the new section — a child left behind would simply disappear
-      from the page.
-- [ ] **Reordering within a section should be exactly as it was.** This is the regression
-      risk: the renumbering now runs against the *destination* list.
-- [ ] **Dropping a card inside its own subtree is still refused.**
-- [ ] **A played session still freezes** — no dragging at all until it is marked Prepared.
-
 ### Still Running vs. What happened
 
-- [ ] **Mark a card On-Going, see it in a later session's Still Running, then drag it into
+- [-] **Mark a card On-Going, see it in a later session's Still Running, then drag it into
       *What happened*.** It should leave Still Running — it is a record now, not a thread.
       The count beside the session in the list should agree.
-
-### What happened → the Campaign Journal
-
-- [ ] **📖 To journal** on the *What happened* heading. It should appear only when that
-      section has cards, and **also on a played session** — that is when you would use it.
-- [ ] **The checkbox is an opt-in.** Left alone, the entries land DM-only; a player should
-      see nothing. Tick "let the players read these" and they should.
-- [ ] **Sub-cards fold into the body** as nested bullets, not as separate entries.
-- [ ] **Click it twice.** The second run should write nothing and say so, not double the
-      journal.
-- [ ] **The session keeps every card** — this copies, it never moves.
-- [ ] **No card from the other three sections** should ever appear in the journal.
-- [ ] Filed under `Session N` by default; the in-game day is optional, and **day 0 is a real
-      date** in this epoch, so it should survive as 0 rather than vanishing.
-
-### Marking a session Played
-
-- [ ] With *What happened* **empty**, it should warn first and explain that Played is
-      read-only. Cancelling should leave the session Prepared.
-- [ ] With notes written, no warning — straight to the generate-next offer as before.
-
-### The page no longer jumps
-
-- [ ] **Scroll down, edit a card, save.** The page should stay where it is, with the same
-      cards expanded. This was the bug: it went back to the top and collapsed everything.
-- [ ] **Same for deleting**, including a card with sub-cards — they should all disappear
-      without a reload.
-- [ ] **Add a sub-card to a collapsed parent** — the parent should open so you can see it.
-- [ ] **The section headings should stay visible** while their cards scroll under them, and
-      the state menu must still open *over* a heading, not behind it.
-
-### The campaign bundle carries the prep
-
-- [ ] **Export a campaign and reimport it.** The sessions, their cards, the nesting and the
-      states should all come back. The confirmation now names how many sessions and cards
-      arrived.
-- [ ] **An older bundle with no prep in it should still import**, landing zero sessions
-      rather than erroring.
-- [ ] **The `campaign-sessions` file is unchanged** and still the way to move prep between
-      campaigns without the players and maps.
-
-Note for later, not a QA item: the bundle still declares **version 5** although it now carries
-a `sessions` key. Nothing reads that number — the import is field-driven — and the unmerged
-`npc-management-feature` branch has already claimed 6. It is in `TODO.md` to reconcile when
-those branches meet.
-
----
-
-## Rules lookups on a pinned item card
-
-### Wants your eyes in the browser
-
-- [ ] **Escape closes a pinned card** — and moving the pointer still dismisses an unpinned one.
-- [ ] **Click an item in the inventory to pin it**, then click a property — the SRD text should
-      open. Hovering alone should still just show the card, unclickable.
-- [ ] **A weapon with several properties** — each word separately clickable, commas untouched.
-- [ ] **Damage type** likewise.
-- [ ] **A homebrew property** the SRD does not have should be plain text, not a link.
-- [ ] **The PNG and the Print Set must be unchanged.** Download a card and print a set; neither
-      should carry a dotted underline or any other affordance. This is the regression the
-      `lookups` default exists to prevent.
-- [ ] **The Item Cards creator's live preview** should also be unchanged.
-- [ ] **The lookup modal over the pinned card** — it should open above it, and closing it should
-      leave the card still pinned.
-- [ ] **Offline**, a property should fall back to plain text or an empty modal rather than
-      hanging.
 
 ---
 
@@ -403,36 +104,6 @@ those branches meet.
 
 ### Wants your eyes in the browser
 
-- [ ] **Click a `[[link]]` while reading a journal entry.** The popover must appear ON TOP of
-      the entry — this is the bug being fixed, so it is the one to check first. Then press
-      Escape, and click outside it, and confirm both dismiss it.
-- [ ] **Type `[[` and look for a party member** — they should appear with a 🧝 and *name only*.
-      Pick one, save, and confirm the name renders as plain text rather than a link.
-- [ ] **The chips look like a field** in the Item Cards form — a bordered box on the dark
-      theme, level with the Damage Type input above it, not bare text beside a white browser
-      input. Check the NPC sheet's parchment chips are untouched.
-- [ ] **Spell suggestions are per level**: type `fire` in the 3rd-level row and only Fireball
-      should appear; the cantrip row should offer Fire Bolt and not Fireball.
-- [ ] **The cantrip row still has suggestions at all** — level 0 is the one most likely to have
-      been filtered away to nothing.
-- [ ] **Spells are chips now.** Add one, add a second, remove the first with its ×, and check
-      the ⓘ opens its SRD text. Then save, reload, and add another — reopening must not land
-      you inside the last spell, which is the bug this replaced.
-- [ ] **Free text still works** — type a homebrew spell and press Enter.
-- [ ] **A comma also commits**, matching the old habit.
-- [ ] **Ten spell levels of chips** — check the table is not noticeably taller or harder to
-      scan than the old single-line chip row.
-- [ ] **Print the stat sheet**: no × and no ⓘ on paper, for spells *or* Defenses, and no
-      "+ Add spell level…" row under the last level.
-- [ ] **Item Card properties** behave the same way.
-- [ ] **No ⓘ beside Damage Type** in the Item Cards form.
-- [ ] **Item card damage type**: the combobox should offer the 13 SRD types and still accept
-      free text for homebrew.
-- [ ] **Offline behaviour** — with no network, all three fields should behave as plain inputs
-      rather than hanging or erroring.
-- [ ] **Char Tree filter**: type a player's name and check the chips AND the cross-connection
-      columns narrow, that the count reads sensibly, and that **nobody disappears from the
-      tree** — the filter is for the lists only.
 - [ ] **On a phone**, the three dropdowns: tapping a suggestion must insert it. They use
       `onPointerDown` for exactly this reason and it is the part most likely to be wrong.
 
@@ -910,10 +581,29 @@ None of this has been touched by a finger — on a real phone or tablet:
 
 ---
 
+## Backstory people → NPCs
+
+- [ ] **Review list** (Manage Campaigns → NPCs → *From the characters' backstories*): every relationship from every sheet is listed once; a name matching an existing NPC is preselected and sorted to the top.
+- [ ] **Link** a relationship to its NPC: on the Char Tree the NPC stays in the NPC row, the relationship's circle gets a green outer ring, and a solid green line joins them. An NPC in several backstories gets a solid line from each character's relationship. A hand-drawn dashed line between the relationship and its own NPC is no longer drawn on top of the solid one.
+- [ ] **Make NPC**: creates a hidden NPC marked with a scroll (*from a backstory*), Private info holds "From X's backstory — type". If the name is taken, the error says so and the picker is set to that NPC.
+- [ ] **Keep as backstory**: the row moves to the kept list; *Review again* brings it back.
+- [ ] **As the player**: a link to a hidden NPC is invisible on the sheet; reveal the NPC and the relationship's circle gets the green ring and an NPC line in its tooltip.
+- [ ] **Char Tree → DM Cross-Connections**: a hand-drawn player→NPC line that a link now covers is marked *↺ repeats a backstory link*. Delete the ones whose label adds nothing.
+- [ ] **NPC edit**: Origin can be changed; "Known from the backstories as" lists the linked relationships.
+- [ ] **Export → import** a campaign: links, kept flags and origins come back. Re-import a single character sheet: its links stay.
+
+## Timeline event dialog
+
+- [ ] **Reading an event** (click one on any timeline, including a shared link): the dialog is no wider than about 56rem, the date, place and players sit on one line, and the description fills the dialog's width with no large empty area to the right. On a phone it still fits the screen.
+
 ## PC Inventory
 
 - [ ] **The equipment-sheet page as a whole** — the four panels, the carry-weight header, the grant
       picker and the SRD combobox, rendered.
+- [ ] **A grant reaches an open sheet** — player has Inventory open; the DM grants an item from the
+      library and changes their coins: both appear within ~20s, or at once when the player switches
+      back to the window. Typing in an inventory field is not interrupted.
+- [ ] **Grant from library order** — an evolving item's tiers are listed 1, 2, 3 under its name.
 
 ---
 

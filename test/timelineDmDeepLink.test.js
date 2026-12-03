@@ -24,6 +24,8 @@ describe('opening the DM’s own timeline from a link', () => {
 
   it('the deep link opens that player as the DM private timeline', () => {
     expect(page).toMatch(/const dmId = await campaignTl\.selectCampaign\(campaignParam\)/);
-    expect(page).toMatch(/isDmOwn \? `dm_private_\$\{dmId\}` : String\(playerParam\)/);
+    expect(page).toMatch(/const option = !isDmOwn \? String\(playerParam\)/);
+    // The DM's own is the private timeline, unless the link says World.
+    expect(page).toMatch(/searchParams\.get\('world'\) === '1' \? `dm_world_\$\{dmId\}` : `dm_private_\$\{dmId\}`/);
   });
 });

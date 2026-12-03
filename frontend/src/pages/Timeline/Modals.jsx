@@ -181,7 +181,7 @@ function SetTodayModal({ open, onClose, tl }) {
   );
 }
 
-function ViewEventModal({ open, ev, onClose, onOpen, tl }) {
+export function ViewEventModal({ open, ev, onClose, onOpen, tl }) {
   if (!ev) return null;
   const { calType } = tl;
   const pls = (ev.playerIds || []).map((id) => tl.db.players.find((p) => p.id === id)).filter(Boolean);
@@ -191,12 +191,14 @@ function ViewEventModal({ open, ev, onClose, onOpen, tl }) {
     endLabel = `${formatDuration(ev.durationDays)} → ends ${formatDate(e.year, e.dayOfYear, calType)}`;
   }
   return (
-    <Modal open={open} onClose={onClose} onSubmit={onClose} title={ev.title} className="!max-w-[95vw] !w-[95vw] !max-h-[92vh]">
-      {/* The four facts across the top in columns, the description beneath
-          at full width — it is prose and wants one measure, not a quarter
-          of the screen. */}
+    <Modal open={open} onClose={onClose} onSubmit={onClose} title={ev.title} className="!max-w-[min(56rem,94vw)] !w-[min(56rem,94vw)] !max-h-[92vh]">
+      {/* Sized to the reading, not the screen: the description is what this
+          dialog is for, so it fills the dialog's width, and the dialog is as
+          wide as comfortable prose (about 90 characters). It used to span
+          95vw with the text capped at 70ch, leaving most of it empty. The
+          facts wrap on one line above it rather than claiming four columns. */}
       <div className="text-base leading-7 text-text-dim">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-1">
+        <div className="flex flex-wrap gap-x-6 gap-y-1">
           <div>📅 <span className="text-text">{formatDate(ev.year, ev.dayOfYear, calType)}</span></div>
           {endLabel && <div>⏱ <span className="text-text">{endLabel}</span></div>}
           <div>📍 <span className="text-text">{ev.location}</span></div>
@@ -207,7 +209,7 @@ function ViewEventModal({ open, ev, onClose, onOpen, tl }) {
              standing in for "this is the note" — a job the rule above it
              already does, and they would wrap a heading or a list absurdly
              now that those render. */
-          <div className="mt-4 pt-3 border-t border-border text-text max-w-[70ch]">
+          <div className="mt-3 pt-3 border-t border-border text-text">
             <Markdown>{ev.description}</Markdown>
           </div>
         )}
@@ -216,7 +218,7 @@ function ViewEventModal({ open, ev, onClose, onOpen, tl }) {
         {/* A World Timeline event is the DM's, shown here read only. */}
         {ev.readOnly ? (
           <span className="mr-auto self-center text-[0.75rem] text-text-muted italic">
-            From the DM’s World Timeline
+            {ev.readOnlyNote ?? 'From the DM’s World Timeline'}
           </span>
         ) : (
           <>

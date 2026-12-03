@@ -55,6 +55,9 @@ export default function EntryList({
   // the body is read rather than skimmed — a [[Name]] in the card teaser
   // would just be noise, so `excerpt` strips it below.
   links = null, onLinkClick,
+  // What Search calls these entries (`diary`, `journal`…), so a link can
+  // find one on the page (utils/flashEntry). Unset: not marked.
+  entryKind = null,
 }) {
   const confirm = useConfirm();
   const [reading, setReading] = useState(null);
@@ -77,6 +80,7 @@ export default function EntryList({
           return (
             <article
               key={e.id}
+              data-entry={entryKind ? `${entryKind}:${e.id}` : undefined}
               className={[
                 'bg-surface2 border rounded-sm p-2.5 flex flex-col gap-1.5 transition-colors',
                 accent?.(e)

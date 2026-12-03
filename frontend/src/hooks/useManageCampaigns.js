@@ -548,6 +548,17 @@ export function useManageCampaigns() {
     setNpcs(prev => prev.map(n => (n.id === nid ? { ...n, ...patch } : n)));
   }, []);
 
+  /*
+   * The NPC list alone, quietly. Linking a backstory person changes an NPC's
+   * "known from" line, and Make NPC adds a row; neither is worth a full
+   * campaign reload that would remount the tab under the review list.
+   */
+  const reloadNpcs = useCallback(async () => {
+    if (!currentId) return;
+    const rows = await campaignsApi.listNpcs(currentId);
+    setNpcs(rows ?? []);
+  }, [currentId]);
+
   const deleteNpc = useCallback(async (nid) => {
     await campaignsApi.removeNpc(currentId, nid);
     await reload();
@@ -618,7 +629,7 @@ export function useManageCampaigns() {
     uploadLocationImage, clearLocationImage,
 
     // NPC actions
-    addNpcs, editNpc, toggleNpcVisibility, deleteNpc, patchNpc,
+    addNpcs, editNpc, toggleNpcVisibility, deleteNpc, patchNpc, reloadNpcs,
 
     // Settings
     saveTodayMarker, refreshMeta,

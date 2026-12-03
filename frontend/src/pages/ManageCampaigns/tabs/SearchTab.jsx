@@ -30,7 +30,7 @@ import { queryTerms } from '@/data/highlight';
 const ICONS = {
   journal: '📖', diary: '📔', 'player-diary': '📔', location: '📍',
   npc: '🧟', event: '📜', character: '🧝', 'dm-note': '📝', item: '🎴',
-  homebrew: '🧪',
+  homebrew: '🧪', session: '🗓', backlog: '📌', evolution: '🌱', connection: '🔗',
 };
 
 /**
@@ -126,8 +126,10 @@ export default function SearchTab({ campaignId }) {
         </div>
 
         <p className="text-[0.65rem] text-text-muted italic">
-          Journal, both diaries, locations, NPCs, timeline, character sheets, your own notes and
-          the items and homebrew in play. Accents are ignored, and every word has to appear somewhere.
+          Journal, both diaries, locations, NPCs, timeline, character sheets, your own notes,
+          session prep, the backlog, Evolution, Char Tree connections, and the items and homebrew
+          in play. Accents are ignored,
+          and every word has to appear somewhere.
         </p>
 
         {reading ? (
@@ -201,7 +203,7 @@ export default function SearchTab({ campaignId }) {
                   <li key={`${g.kind}:${h.id}`}>
                     <button
                       type="button"
-                      onClick={() => setStack([{ kind: g.kind, id: h.id }])}
+                      onClick={() => setStack([{ kind: g.kind, id: h.id, field: h.matched }])}
                       className="w-full text-left px-2 py-1.5 rounded-sm hover:bg-surface3
                                  transition-colors"
                     >

@@ -13,7 +13,7 @@
  *   - Print / PDF
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAsync }  from '@/hooks/useAsync';
 import { useToast }  from '@/hooks/useToast';
 import { useAuth }   from '@/hooks/useAuth';
@@ -246,6 +246,38 @@ export function usePcSheet() {
     setInventory(await pcApi.listInventory(id));
   }, [currentPlayerId]);
 
+  /*
+   * The Inventory tab's background refresh — how an item or coins the DM
+   * grants reach a player who already has the sheet open. There is no push
+   * channel in this app, so the tab asks again (see PcSheet's live effect).
+   *
+   * Quiet: no spinner, no toast — a failed background read is not something
+   * to interrupt anyone about; the next one will try again. Only the item list
+   * and the four coin fields are replaced, never the rest of the sheet, which
+   * may hold edits in progress on another tab.
+   *
+   * The player check after the await matters: switching character while a
+   * request is in flight must not drop the previous character's items onto
+   * the new one's sheet.
+   */
+  const playerRef = useRef(currentPlayerId);
+  playerRef.current = currentPlayerId;
+  const refreshInventoryQuietly = useCallback(async () => {
+    const id = playerRef.current;
+    if (!id) return;
+    try {
+      const [inv, char] = await Promise.all([pcApi.listInventory(id), pcApi.get(id)]);
+      if (playerRef.current !== id) return;
+      if (Array.isArray(inv)) setInventory(inv);
+      if (char) {
+        setCharData((prev) => ({
+          ...prev,
+          coins_pp: char.coins_pp, coins_gp: char.coins_gp, coins_sp: char.coins_sp, coins_cp: char.coins_cp,
+        }));
+      }
+    } catch { /* quiet by design — see above */ }
+  }, []);
+
   /**
    * These are called straight from onChange/onClick handlers that do not await
    * them, so a rejection had nowhere to go and surfaced as an unhandled promise
@@ -358,7 +390,7 @@ export function usePcSheet() {
     saveCharacter, uploadPortrait,
     addRelationship, editRelationship, deleteRelationship, toggleRelVisibility,
     addDmNote, toggleNoteVisibility, deleteDmNote,
-    addItem, editItem, removeItem, assignCard, giveItem, setItemCard, reloadInventory, setCoins,
+    addItem, editItem, removeItem, assignCard, giveItem, setItemCard, reloadInventory, refreshInventoryQuietly, setCoins,
     exportSheet, getPublicLink,
     loadSheet,
   };

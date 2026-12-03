@@ -35,6 +35,7 @@ const PAGE_ONLY = new Set([
   'onPlayerChange',     // the header's character selector
   'loadSheet',          // internal to the hook's own effects
   'reloadInventory',    // internal; tabs get the data, not the refetch
+  'refreshInventoryQuietly', // the page's live-refresh effect while Inventory is open
   'reloadJournal',      // likewise — the Journal tab receives `journal`, not a reload
   'invFail',            // internal error helper, never exported
   'exportSheet',        // the header's export button

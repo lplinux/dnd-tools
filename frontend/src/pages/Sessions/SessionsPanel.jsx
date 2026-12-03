@@ -16,7 +16,7 @@
  * actually lives, and it then leaves every session at once.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
 
 import { Button, Modal, FormField, Spinner,
@@ -31,6 +31,7 @@ import LinkingTextarea from '@/components/LinkingTextarea';
 import CrossLinkPopover from '@/components/CrossLinkPopover';
 import { useCrossLinks } from '@/hooks/useCrossLinks';
 import ItemCard from './ItemCard';
+import { flashEntry, ancestorIds } from '@/utils/flashEntry';
 import BacklogPanel from './BacklogPanel';
 import { SECTIONS, STATES, nest, sectionTree } from './constants';
 import { filterTree, countTree } from './filter';
@@ -153,11 +154,18 @@ function Section({
 
 export default function SessionsPanel({
   campaignId, calendarType = 'harptos', todayMarker = null, onTodayMarkerChanged,
+  // The session to open on, when the panel is reached by a link (Search's
+  // "Open in the module"); otherwise it picks the one being worked on.
+  initialSessionId = null,
+  // The card to open on (and the backlog card): its section and every card
+  // above it are unfolded, then it is scrolled to and marked.
+  initialItemId = null,
+  initialBacklogId = null,
 }) {
   const { toast } = useToast();
   const confirm = useConfirm();
   const [sessions, setSessions] = useState([]);
-  const [currentId, setCurrentId] = useState(null);
+  const [currentId, setCurrentId] = useState(initialSessionId);
   const [detail, setDetail] = useState(null);     // { session, items, ongoing }
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -231,6 +239,21 @@ export default function SessionsPanel({
   }, [campaignId, currentId, fail]);
 
   useEffect(() => { loadDetail(); }, [loadDetail]);
+
+  // Once, when the linked card's session has loaded.
+  const pendingItem = useRef(initialItemId);
+  useEffect(() => {
+    const id = pendingItem.current;
+    const items = detail?.items ?? [];
+    const item = id != null && items.find((i) => String(i.id) === String(id));
+    if (!item) return;
+    pendingItem.current = null;
+    const above = ancestorIds(items, item.id);
+    const root = above.length ? items.find((i) => String(i.id) === String(above[above.length - 1])) : item;
+    setOpenSections((prev) => new Set(prev).add(root?.section ?? item.section));
+    setOpenItems((prev) => { const next = new Set(prev); above.forEach((a) => next.add(a)); return next; });
+    flashEntry(`session:${item.id}`);
+  }, [detail]);
 
   /*
    * The session's cards again, WITHOUT the spinner — for a card arriving
@@ -881,6 +904,7 @@ export default function SessionsPanel({
           and the moment to reach for it is while planning. */}
       {campaignId && (
         <BacklogPanel
+          focusId={initialBacklogId}
           campaignId={campaignId}
           session={detail?.session ?? null}
           locked={locked}

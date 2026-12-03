@@ -203,6 +203,13 @@ docker compose up -d
 docker compose down
 ```
 
+The home page footer shows which code is running (version, commit, uncommitted changes). The
+image has no `.git`, so pass it in when building by hand — `run.sh` does this for you:
+
+```bash
+BUILD_ID="$(node lib/buildId.js)" docker compose build
+```
+
 ---
 
 ## Running with Podman

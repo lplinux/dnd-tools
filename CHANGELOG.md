@@ -1,19 +1,32 @@
 # Changelog
 
-Notable changes to **dnd-tools**. The newest tag is `1.1.0`; anything above it is unreleased.
+Notable changes to **dnd-tools**. The newest tag is `1.1.1`; anything above it is unreleased.
 Longer write-ups of these entries are in this file's git history.
 
 ---
 
 ## [Unreleased]
 
+---
+
+## [1.1.1] – 2026-12-03 — Backstory people, the World Timeline for players, and search that lands
+
 ### Added
+- **Backstory people → NPCs** (Manage Campaigns → NPCs): review the people players wrote into their backstories and **link** each to the NPC they are, **make** them an NPC (hidden, marked *from a backstory*), or **keep** them as backstory only. On the Char Tree a linked NPC stays in the NPC row with a solid green line to each character who knows them; players see the link only once that NPC is revealed.
+- NPCs record their **origin** (the setting's own, or from a backstory), with a mark in the list and a filter.
+- **Optional HTTPS for local runs**: `ENABLE_HTTPS=true ./run.sh` (or in `.env`) also starts a Caddy container on port 8443 with a local certificate and configures the app for it.
+- `scripts/check-player-visibility.mjs`: checks, with a player's API token, that the API withholds everything a player must not see.
 - **Give homebrew to one character**, from the Homebrew page or their Inventory. Only they see it.
 - **Homebrew in links and search**: `[[spell:Name]]` and `[[creature:Name]]` open the card; campaign search finds homebrew.
 - **Survey results per player**: every answer shows its score next to the comment, and who gave it (unless anonymous).
 - **Players see the World Timeline's revealed events**, in a read-only 🌍 World lane and on shared links.
+- **Search covers Session prep, the backlog, Evolution and Char Tree connections**: every session's cards, newest session first, with a card carried unchanged through several sessions shown once ("also in 28–30"); connections are found by either end's name.
+- **Build stamp** at the foot of the home page: version, commit and uncommitted changes, and the server's when it differs.
 
 ### Changed
+- Character sheet → Campaign Links: People and Places fill up to four columns instead of one long list.
+- **Reading a timeline event** opens a dialog sized to its description, which now uses the full width instead of a narrow column.
+- **Editing an NPC** opens a wide dialog (three quarters of the screen): name, place and status on one row, Public and Private info side by side, taller text boxes.
 - **Generating the next session**: in-preparation cards stay in *Before it begins*; ready and on-going move to *The session*; done and skipped stay behind.
 - **Importing a timeline** can go to your DM Private Timeline or be added to the World Timeline.
 - **Export part of a campaign**: the World timeline is its own part under *The world*; DM timelines, Session prep and the backlog moved to *This table*.
@@ -23,7 +36,21 @@ Longer write-ups of these entries are in this file's git history.
 - **Survey *Not now*** lasts until the next sign-in.
 
 ### Fixed
+- A player's relationship graph no longer receives connections to NPCs that are still hidden, or to relatives the DM keeps private.
+- Re-importing a character sheet keeps the DM's backstory → NPC links.
+- Inventory: items and coins the DM grants appear on an open character sheet within seconds, without reloading.
+- Inventory → Grant from library: the tiers of an evolving item are listed in order (1, 2, 3).
+- `run.sh` checks `.env` before building: a missing or placeholder `SESSION_SECRET` / `ID_SECRET` or an invalid port or HTTPS setting stops the run with an explanation; weak secrets and the default DB password are warned about.
+- `run.sh` no longer exits silently when `.env` lacks a variable it reads (such as `PORT`).
+- Evolution: the sticky category headings no longer leave a gap under the tab bar where cards showed through.
+- Timeline: hovering an event shows a short preview of its description; clicking opens it in full, read-only for players.
+- Printing: the survey bubble and toasts no longer print on top of a sheet.
+- NPCs: saving a stat block turns the row's ⚔ gold straight away.
+- NPC card: the Relationships block is no longer pushed off the bottom of the screen, and lists lines to characters' relatives too.
+- Char Tree: the ☠ / ? marks on NPCs stay readable when zoomed out.
+- Search: *Open in the module* lands on the entry itself — right campaign, tab and section, unfolded, scrolled to and highlighted — instead of the module's default (or Search again).
 - Sessions: *Still running* shows each thread once, is no longer empty on a newly generated session, and updates as soon as a card changes.
+- Sessions: the session picker's *N running* now matches *Still running* on the page.
 - Sessions: the sticky headings no longer leave a gap above them.
 - Timeline: hiding or soloing players shrinks it to what is left; Fit follows.
 - Timeline: the DM's own row from Manage Campaigns shows every event.
