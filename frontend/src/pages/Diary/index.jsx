@@ -15,6 +15,8 @@ import AppHeader from '@/components/layout/AppHeader';
 import { Button, Select, Spinner } from '@/components/ui';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import { useDiary } from '@/hooks/useDiary';
+import { useArrival } from '@/hooks/useArrival';
+import { flashEntry } from '@/utils/flashEntry';
 import GroupedEntries from './GroupedEntries';
 import EntryModal from './EntryModal';
 import PlayerDiaryPanel from './PlayerDiaryPanel';
@@ -28,6 +30,17 @@ export default function Diary() {
   const d = useDiary();
   const confirm = useConfirm();
   const [tab, setTab] = useState('campaign');
+  const [focusId, setFocusId] = useState(null);
+  // Search's "Open in the module": ?campaign=3&tab=player&focus=12 — that
+  // campaign, that diary, scrolled to that entry once it has loaded.
+  useArrival(d.campaigns.length > 0, ({ campaign, tab: t, focus }) => {
+    const c = d.campaigns.find((x) => String(x.id) === String(campaign));
+    if (!c) return;
+    d.selectCampaign(String(c.id));   // as the select hands it over
+    if (t === 'campaign' || t === 'player') setTab(t);
+    setFocusId(focus ?? null);
+    if (focus) flashEntry(`${t === 'player' ? 'player-diary' : 'diary'}:${focus}`);
+  });
   const [modal, setModal] = useState(null); // { scope: 'campaign'|'player', entry } | null
   const fileRef = useRef(null);
   const { targets, index, targetFor } = useCrossLinks(d.campaignId);
@@ -183,6 +196,7 @@ export default function Diary() {
                     </Button>
                   </div>
                   <GroupedEntries
+                    entryKind="diary"
                     entries={d.campaignEntries}
                     field="chapter"
                     ungroupedLabel="No chapter"
@@ -199,6 +213,7 @@ export default function Diary() {
                 </div>
               ) : (
                 <PlayerDiaryPanel
+                  focusId={focusId}
                   isDM={d.isDM}
                   entries={d.playerEntries}
                   myPlayerId={d.myPlayerId}

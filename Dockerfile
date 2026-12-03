@@ -28,6 +28,11 @@ RUN npm ci --legacy-peer-deps
 # WORKDIR is /build, and vite.config.js sets outDir '../public/app', so the
 # bundle lands at /public/app. Stage 2 copies it from there.
 COPY frontend/ ./
+# Which code this is, for the home page footer. .git is not in the build
+# context, so it is computed on the host (run.sh: node lib/buildId.js) and
+# passed in; without it the footer says "unknown build" rather than guess.
+ARG BUILD_ID=""
+ENV BUILD_ID=${BUILD_ID}
 RUN npm run build
 
 
@@ -68,6 +73,10 @@ COPY --from=frontend-build /public/app/ ./public/app/
 # inside the container and causes "Permission denied" on the pdfs/ folder.
 # For a self-hosted private deployment this is an acceptable trade-off.
 RUN mkdir -p /app/pdfs
+
+# The same id for the server, so /api/version matches the bundle it serves.
+ARG BUILD_ID=""
+ENV BUILD_ID=${BUILD_ID}
 
 EXPOSE 3080
 

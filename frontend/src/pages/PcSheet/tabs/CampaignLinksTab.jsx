@@ -101,6 +101,16 @@ function EntityRow({ icon, row, kind, onOpen }) {
   );
 }
 
+/*
+ * People and Places in newspaper columns, up to four, like Search's results:
+ * a campaign meets dozens of each and every row is one short line, so a
+ * single full-width column was mostly empty space and a long scroll. Columns
+ * rather than a grid so A–Z runs down each column, not across; each row is
+ * kept whole (break-inside-avoid). Maps and timelines stay one per line —
+ * their subtitles and dates do not fit a narrow tile.
+ */
+const ENTITY_COLUMNS = 'columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-2';
+
 function Section({ title, hint, children }) {
   return (
     <section>
@@ -207,9 +217,11 @@ export default function CampaignLinksTab({ campaignId }) {
           title={`🧟 People (${npcs.length})`}
           hint="Who you have met. Click one to read what you know about them."
         >
-          <div className="flex flex-col gap-2">
+          <div className={ENTITY_COLUMNS}>
             {npcs.map((n) => (
-              <EntityRow key={n.id} icon="🧟" row={n} kind="npc" onOpen={setCard} />
+              <div key={n.id} className="break-inside-avoid mb-2">
+                <EntityRow icon="🧟" row={n} kind="npc" onOpen={setCard} />
+              </div>
             ))}
           </div>
         </Section>
@@ -220,10 +232,10 @@ export default function CampaignLinksTab({ campaignId }) {
           title={`📍 Places (${places.length})`}
           hint="Where you have been, or heard of. Click one to read about it."
         >
-          <div className="flex flex-col gap-2">
+          <div className={ENTITY_COLUMNS}>
             {places.map((l) => (
+              <div key={l.id} className="break-inside-avoid mb-2">
               <EntityRow
-                key={l.id}
                 icon="📍"
                 // Who the party knows to be here. `npcs` is already the
                 // filtered list, so a place cannot reveal someone unmet.
@@ -231,6 +243,7 @@ export default function CampaignLinksTab({ campaignId }) {
                 kind="location"
                 onOpen={setCard}
               />
+              </div>
             ))}
           </div>
         </Section>

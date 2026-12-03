@@ -686,6 +686,18 @@
       border-top: 1px solid var(--border);
       padding-top: 4px
     }
+.tl-app #tip .td-clamp {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 6;
+      line-clamp: 6;
+      overflow: hidden
+    }
+.tl-app #tip .td-more {
+      margin-top: 4px;
+      font-size: .7rem;
+      color: var(--gold-dim)
+    }
 .tl-app .mbg {
       position: fixed;
       inset: 0;

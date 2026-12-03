@@ -13,13 +13,15 @@
  *   📜 DM Notes      (DM only)
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Download, Printer } from 'lucide-react';
 
 import AppHeader    from '@/components/layout/AppHeader';
 import { Button, Spinner, Markdown } from '@/components/ui';
 import { usePcSheet }        from '@/hooks/usePcSheet';
+import { useArrival }        from '@/hooks/useArrival';
+import { flashEntry }        from '@/utils/flashEntry';
 import { useToast }          from '@/hooks/useToast';
 import { pcApi }             from '@/api/pc';
 import { diaryApi }          from '@/api/diary';
@@ -37,6 +39,12 @@ import './pc-print.css';
 // Narrative first, then the two reference sheets. Stats and Inventory sit at
 // the end because they are the ones you open mid-session and scroll inside,
 // not the ones you read through when getting to know a character.
+/** The sheet tab that holds each field Search can match on. */
+const FIELD_TAB = {
+  name: 'character', story: 'character', traits: 'character', flaws: 'character', goals: 'character',
+  public_info: 'public', private_info: 'private',
+};
+
 const TABS = [
   { id: 'character',  label: '⚔️ Character',     role: 'any' },
   { id: 'public',     label: '📢 Public Info',    role: 'any' },
@@ -248,11 +256,45 @@ export default function PcSheet() {
     addRelationship, editRelationship, deleteRelationship, toggleRelVisibility,
     addDmNote, toggleNoteVisibility, deleteDmNote,
     addItem, editItem, removeItem, assignCard, giveItem, setItemCard, setCoins,
-    exportSheet, getPublicLink,
+    exportSheet, getPublicLink, refreshInventoryQuietly,
   } = usePcSheet();
 
   // Track active tab per-player so switching player resets to Character
   const [activeTab, setActiveTab] = useState('character');
+
+  /*
+   * Keep the Inventory tab current while it is open, so an item or coins the
+   * DM grants appear on a player's screen without a reload. No push channel
+   * exists, so: once on opening the tab, whenever the window comes back into
+   * view or focus, and every 20s while it is visible. A hidden tab asks for
+   * nothing.
+   *
+   * Skipped while you are typing in a field — replacing the list under an
+   * open edit would be worse than being 20s late. Focus and visibility fire
+   * together when you switch back, so refreshes closer than 2s are merged.
+   */
+  useEffect(() => {
+    if (activeTab !== 'inventory' || !currentPlayerId) return undefined;
+    let last = 0;
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return;
+      const el = document.activeElement;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+      const now = Date.now();
+      if (now - last < 2000) return;
+      last = now;
+      refreshInventoryQuietly();
+    };
+    refresh();
+    const timer = setInterval(refresh, 20000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [activeTab, currentPlayerId, refreshInventoryQuietly]);
   const [printing, setPrinting] = useState(false);
   const [printDiary, setPrintDiary] = useState([]);
 
@@ -260,6 +302,23 @@ export default function PcSheet() {
     setActiveTab('character');
     onPlayerChange(pid);
   }
+
+  // Search's "Open in the module": ?campaign=3&player=12&tab=dmnotes opens
+  // that campaign, that character, on that tab — once the campaign list is in,
+  // or the selects would be handed ids they have no option for. `field` (what
+  // the search matched) picks the tab that holds it and marks the box;
+  // `focus` marks one DM note.
+  useArrival(campaigns.length > 0, async ({ campaign, player, tab: linked, field, focus }) => {
+    const tab = FIELD_TAB[field] ?? linked;
+    // Strings, as the campaign and character selects hand them over.
+    if (!campaigns.some((c) => String(c.id) === String(campaign))) return;
+    await onCampaignChange(String(campaign));
+    if (!player) return;
+    await onPlayerChange(String(player));
+    if (TABS.some((t) => t.id === tab)) setActiveTab(tab);
+    if (focus) flashEntry(`dm-note:${focus}`);
+    else if (field) flashEntry(`field:${field}`);
+  });
 
   // Print the whole sheet. The print document is plain markup rendered from the
   // loaded data — no iframe, no editable tabs — so there is nothing to load and

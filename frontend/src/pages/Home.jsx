@@ -16,6 +16,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Info, ExternalLink, ChevronDown, ChevronRight } from 'lucide-react';
 
 import AppHeader from '@/components/layout/AppHeader';
+import BuildFooter from '@/components/layout/BuildFooter';
 import { Button, Modal, Spinner, FormField, Markdown } from '@/components/ui';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
@@ -279,6 +280,7 @@ export default function Home() {
             );
           })}
         </div>
+        <BuildFooter />
       </main>
 
       {/* Modals */}

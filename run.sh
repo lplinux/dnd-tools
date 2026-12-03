@@ -17,6 +17,7 @@
 #    10. node scripts/setup-db.js --db-only  (create DB if missing)
 #    11. Start dnd-tools container, then:
 #          - wait for the backend to return HTTP 200
+#          - if ENABLE_HTTPS=true: start Caddy (HTTPS on HTTPS_PORT, default 8443)
 #          - node scripts/setup-db.js        (create initial admin if missing)
 #          - print the banner and keep running; Ctrl+C stops everything cleanly
 #
@@ -66,13 +67,44 @@ trap 'rm -f "$CREDS_FILE"' EXIT
 # Read before step 2, because the port preflight below runs before .env is made
 # — on a fresh install there is nothing to read yet and 3080 is what step 2 writes.
 # A commented "# PORT=3080" deliberately does not match.
+#
+# A variable that is NOT in .env must read as empty, not fail: under
+# `set -euo pipefail` grep's "no match" status would end the whole script,
+# silently, at the assignment that called this — `|| true` is load-bearing.
 read_env_var() {
   [[ -f .env ]] || return 0
-  grep -E "^[[:space:]]*$1=" .env 2>/dev/null | tail -n1 | cut -d= -f2- \
+  { grep -E "^[[:space:]]*$1=" .env 2>/dev/null || true; } | tail -n1 | cut -d= -f2- \
     | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e "s/^['\"]//" -e "s/['\"]$//"
 }
 APP_PORT="$(read_env_var PORT)"
 APP_PORT="${APP_PORT:-3080}"
+
+# Optional HTTPS: a Caddy container in front of the app (docker-compose.yml,
+# `https` profile). Off unless ENABLE_HTTPS=true, from the shell or from .env —
+# the shell wins, as it does for compose's own interpolation.
+#
+# The app has to be told about the proxy, or it never sends its Secure cookie:
+# that is TRUST_PROXY_HOPS=1, set here so the two cannot be switched apart. An
+# explicit non-zero value in the shell or .env is kept — someone counting their
+# own proxies knows better than this script.
+#
+# Exported, not passed per command: COMPOSE_PROFILES must reach EVERY compose
+# call, `down` in the cleanup included, or Ctrl+C leaves Caddy running.
+ENABLE_HTTPS="${ENABLE_HTTPS:-$(read_env_var ENABLE_HTTPS)}"
+HTTPS_PORT="${HTTPS_PORT:-$(read_env_var HTTPS_PORT)}"
+HTTPS_PORT="${HTTPS_PORT:-8443}"
+HTTPS_HOST="${HTTPS_HOST:-$(read_env_var HTTPS_HOST)}"
+HTTPS_HOST="${HTTPS_HOST:-localhost}"
+TRUST_PROXY_HOPS="${TRUST_PROXY_HOPS:-$(read_env_var TRUST_PROXY_HOPS)}"
+case "$(echo "${ENABLE_HTTPS:-}" | tr '[:upper:]' '[:lower:]')" in
+  true|1|yes|on) HTTPS_ON=true ;;
+  *)             HTTPS_ON=false ;;
+esac
+if $HTTPS_ON; then
+  export COMPOSE_PROFILES=https HTTPS_PORT HTTPS_HOST
+  [[ "${TRUST_PROXY_HOPS:-0}" =~ ^[1-9][0-9]*$ ]] || TRUST_PROXY_HOPS=1
+  export TRUST_PROXY_HOPS
+fi
 
 header "═══════════════════════════════════════════"
 header " 🎲  D&D Campaign Tools"
@@ -164,7 +196,9 @@ port_busy() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null && return 0 || retur
 ours_running() { $CONTAINER_CMD ps --filter "name=$1" --format '{{.Names}}' 2>/dev/null | grep -qx "$1"; }
 
 PORTS_OK=true
-for spec in "$APP_PORT:dnd-tools" "15432:dnd-tools-ref-db"; do
+PORT_SPECS=("$APP_PORT:dnd-tools" "15432:dnd-tools-ref-db")
+$HTTPS_ON && PORT_SPECS+=("$HTTPS_PORT:dnd-tools-caddy")
+for spec in "${PORT_SPECS[@]}"; do
   p="${spec%%:*}"; owner="${spec##*:}"
   if port_busy "$p"; then
     # Our own container holding the port is the normal re-run case, not a clash.
@@ -179,7 +213,8 @@ for spec in "$APP_PORT:dnd-tools" "15432:dnd-tools-ref-db"; do
   fi
 done
 [[ "$PORTS_OK" == "true" ]] || exit 1
-success "ports $APP_PORT and 15432 are usable"
+if $HTTPS_ON; then success "ports $APP_PORT, 15432 and $HTTPS_PORT are usable"
+else success "ports $APP_PORT and 15432 are usable"; fi
 
 # curl (optional — used for health check)
 HAS_CURL=true
@@ -234,6 +269,7 @@ if [[ ! -f ".env" ]]; then
     echo ""
     echo -e "  ${YELLOW}All three secrets are now generated. Optional in .env:${RESET}"
     echo "    PORT            — app port; compose follows it on both sides"
+    echo "    ENABLE_HTTPS    — true to put Caddy (HTTPS, port HTTPS_PORT=8443) in front"
     echo ""
     # Only pause for a human. Under `run.sh < /dev/null` or CI, `read` hits EOF
     # and returns non-zero, which `set -e` turns into an abort — after .env has
@@ -246,6 +282,92 @@ if [[ ! -f ".env" ]]; then
   fi
 else
   success ".env found"
+fi
+
+# ── Validate the configuration ───────────────────────────────────────────────
+# Nothing downstream would complain: docker-compose.yml gives every variable a
+# default, so a missing ID_SECRET silently became the one published in this
+# repository, and ENABLE_HTTPS left out silently meant plain HTTP. Errors stop
+# the run; warnings are things that work but should not stay as they are.
+#
+# A value may come from the shell or from .env — the shell wins, as it does in
+# compose's own interpolation. Secret VALUES are never printed, only lengths.
+env_val() { local v="${!1-}"; [[ -n "$v" ]] && { echo "$v"; return; }; read_env_var "$1"; }
+is_placeholder() { [[ "$1" == change-me* || "$1" == change-this* || "$1" == dnd-id-secret-change-me ]]; }
+valid_port() { [[ "$1" =~ ^[0-9]+$ ]] && (( $1 >= 1 && $1 <= 65535 )); }
+gen_hint() { echo "      Generate one:  node -e \"console.log(require('crypto').randomBytes(48).toString('base64url'))\""; }
+
+CONFIG_ERRORS=0
+config_error() { err "$1"; CONFIG_ERRORS=$((CONFIG_ERRORS + 1)); }
+
+for name in SESSION_SECRET ID_SECRET; do
+  val="$(env_val "$name")"
+  if [[ -z "$val" ]]; then
+    config_error "$name is not set (in .env or the environment)."
+    echo "      Without it the app uses the default published in this repository."
+    [[ "$name" == "SESSION_SECRET" ]] && echo "      SESSION_SECRET signs login cookies: anyone could forge a session."
+    [[ "$name" == "ID_SECRET" ]] && echo "      ID_SECRET signs public share links: anyone could forge one."
+    gen_hint
+  elif is_placeholder "$val"; then
+    config_error "$name is still the placeholder from .env.example."
+    gen_hint
+  elif (( ${#val} < 32 )); then
+    warn "$name is only ${#val} characters; 32 or more is recommended."
+  fi
+done
+# Changing either one has a cost worth knowing before doing it.
+if (( CONFIG_ERRORS > 0 )); then
+  echo "      Note: a new SESSION_SECRET logs everyone out; a new ID_SECRET changes"
+  echo "      every public share link (any already handed out stop working)."
+fi
+
+DB_PW="$(env_val DB_PASSWORD)"
+if [[ -z "$DB_PW" ]]; then
+  config_error "DB_PASSWORD is not set."
+elif [[ "$DB_PW" == "dndtools123" ]]; then
+  # A warning, not an error: an existing database volume was initialised with
+  # it, and changing .env alone breaks the connection (see .env.example).
+  warn "DB_PASSWORD is the published default. It works, but rotate it deliberately"
+  echo "      (ALTER ROLE first, then .env — see the DB_PASSWORD note in .env.example)."
+fi
+
+valid_port "$APP_PORT" || config_error "PORT='$APP_PORT' is not a port number (1-65535)."
+
+RAW_HTTPS="$(env_val ENABLE_HTTPS)"
+case "$(echo "$RAW_HTTPS" | tr '[:upper:]' '[:lower:]')" in
+  ''|true|1|yes|on|false|0|no|off) ;;
+  *) config_error "ENABLE_HTTPS='$RAW_HTTPS' is not understood. Use true or false." ;;
+esac
+
+if $HTTPS_ON; then
+  valid_port "$HTTPS_PORT" || config_error "HTTPS_PORT='$HTTPS_PORT' is not a port number (1-65535)."
+  [[ "$HTTPS_PORT" == "$APP_PORT" ]] && config_error "HTTPS_PORT and PORT are both $APP_PORT; they must differ."
+  [[ "$HTTPS_HOST" =~ ^[A-Za-z0-9.-]+$ ]] || config_error "HTTPS_HOST='$HTTPS_HOST' is not a host name."
+else
+  # Settings for HTTPS without the switch: almost certainly meant to be on.
+  if [[ -n "$(env_val HTTPS_PORT)$(env_val HTTPS_HOST)" ]]; then
+    warn "HTTPS_PORT/HTTPS_HOST are set but ENABLE_HTTPS is not true — HTTPS is OFF."
+    echo "      To turn it on: ENABLE_HTTPS=true in .env, or ENABLE_HTTPS=true ./run.sh"
+  fi
+fi
+
+TPH="$(env_val TRUST_PROXY_HOPS)"
+if [[ -n "$TPH" && ! "$TPH" =~ ^[0-9]+$ ]]; then
+  config_error "TRUST_PROXY_HOPS='$TPH' must be a whole number (0 = no proxy)."
+elif ! $HTTPS_ON && [[ "${TPH:-0}" =~ ^[1-9][0-9]*$ ]]; then
+  # Fine with a TLS proxy of your own in front; on a plain local run it means
+  # Secure cookies over HTTP — a login that fails with no error.
+  warn "TRUST_PROXY_HOPS=$TPH but ENABLE_HTTPS is off."
+  echo "      Without a TLS proxy in front, logging in over http:// will not work."
+fi
+
+if (( CONFIG_ERRORS > 0 )); then
+  err "$CONFIG_ERRORS problem(s) in the configuration. Fix .env and run again."
+  exit 1
+fi
+success "Configuration valid"
+if $HTTPS_ON; then
+  success "HTTPS on: Caddy on port $HTTPS_PORT for $HTTPS_HOST, TRUST_PROXY_HOPS=$TRUST_PROXY_HOPS"
 fi
 
 # ── 3. Backend npm install ────────────────────────────────────────────────────
@@ -320,6 +442,12 @@ fi
 
 # ── 6. Docker image build ─────────────────────────────────────────────────────
 header "7/11  Building Docker image…"
+
+# Which code the image is built from, for the home page footer. Computed here
+# because the build context has no .git (see .dockerignore and lib/buildId.js).
+BUILD_ID="$(node lib/buildId.js 2>/dev/null || echo 'unknown build')"
+export BUILD_ID
+info "Build: $BUILD_ID"
 
 info "Running: $COMPOSE build dnd-tools"
 $COMPOSE build dnd-tools
@@ -440,6 +568,31 @@ else
   sleep 10
 fi
 
+# ── Optional HTTPS proxy ──────────────────────────────────────────────────────
+if $HTTPS_ON; then
+  info "Starting Caddy (HTTPS on port $HTTPS_PORT)…"
+  $COMPOSE up -d caddy
+  if $HAS_CURL; then
+    # -k: Caddy's local CA is not trusted by curl, and need not be — this only
+    # asks whether the proxy answers and reaches the app.
+    for ((i=1; i<=30; i++)); do
+      HTTP=$(curl -sk -o /dev/null -w "%{http_code}" --max-time 2 "https://localhost:$HTTPS_PORT/" 2>/dev/null || true)
+      if [[ "$HTTP" == "200" || "$HTTP" == "302" || "$HTTP" == "301" ]]; then
+        success "HTTPS is up (HTTP $HTTP via Caddy)"
+        break
+      fi
+      if [[ $i -eq 30 ]]; then
+        err "Caddy did not answer on https://localhost:$HTTPS_PORT after 30s."
+        err "Run: $CONTAINER_CMD logs dnd-tools-caddy"
+        cleanup 1
+      fi
+      sleep 1
+    done
+  else
+    success "Caddy started"
+  fi
+fi
+
 # ── Initial admin ─────────────────────────────────────────────────────────────
 # app.js runs initializeDatabase() on startup so tables exist by now
 node scripts/setup-db.js
@@ -451,7 +604,16 @@ echo -e "${GREEN}${BOLD}══════════════════�
 echo -e "${GREEN}${BOLD} ✅  D&D Tools is running!${RESET}"
 echo -e "${GREEN}${BOLD}═══════════════════════════════════════════════════${RESET}"
 echo ""
-echo -e "  🌐  ${CYAN}http://localhost:${APP_PORT}${RESET}   ← use this one (React SPA + API)"
+if $HTTPS_ON; then
+  HTTPS_URL="https://${HTTPS_HOST}"; [[ "$HTTPS_PORT" == "443" ]] || HTTPS_URL+=":${HTTPS_PORT}"
+  echo -e "  🔒  ${CYAN}${HTTPS_URL}${RESET}   ← use this one (React SPA + API)"
+  echo -e "      http://localhost:${APP_PORT} still answers, but you cannot log in there."
+  echo -e "      Browser warns about the certificate? Trust Caddy's local CA once (macOS):"
+  echo -e "        $CONTAINER_CMD cp dnd-tools-caddy:/data/caddy/pki/authorities/local/root.crt /tmp/caddy-root.crt"
+  echo -e "        sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain /tmp/caddy-root.crt"
+else
+  echo -e "  🌐  ${CYAN}http://localhost:${APP_PORT}${RESET}   ← use this one (React SPA + API)"
+fi
 echo -e "  ℹ️   Port 5173 is only for local dev (${BOLD}npm run dev${RESET} inside frontend/)"
 echo ""
 
@@ -474,6 +636,7 @@ echo "  Useful commands:"
 echo "    node scripts/create-admin.js      — add another admin account"
 echo "    $CONTAINER_CMD logs -f dnd-tools          — stream app logs"
 echo "    $CONTAINER_CMD logs -f dnd-tools-ref-db        — stream DB logs"
+$HTTPS_ON && echo "    $CONTAINER_CMD logs -f dnd-tools-caddy         — stream HTTPS proxy logs"
 echo "    $COMPOSE down                      — stop everything"
 echo "    $COMPOSE down -v                   — stop and wipe DB volume"
 echo ""

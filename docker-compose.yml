@@ -4,6 +4,10 @@
 #  Services:
 #    dnd-tools   — Express + React SPA (port 3080, override with PORT in .env)
 #    postgres    — PostgreSQL 15 (port 15432, internal 5432)
+#    caddy       — optional HTTPS in front of the app (port 8443, override with
+#                  HTTPS_PORT). Only in the `https` profile: run.sh enables it
+#                  when ENABLE_HTTPS=true. By hand:
+#                    TRUST_PROXY_HOPS=1 docker compose --profile https up -d
 #
 #  Quick start:
 #    docker compose up -d
@@ -22,6 +26,10 @@ services:
     build:
       context: .
       target: production          # uses the final stage of the multi-stage build
+      # Shown in the home page footer. run.sh sets it; by hand:
+      #   BUILD_ID="$(node lib/buildId.js)" docker compose build
+      args:
+        BUILD_ID: ${BUILD_ID:-}
     image: dnd-tools:latest
     container_name: dnd-tools
     restart: unless-stopped
@@ -62,6 +70,14 @@ services:
       # Set PORT in .env, not here — the publish mapping above reads the same
       # variable, so both move together.
       - PORT=${PORT:-3080}
+
+      # ── TLS (optional) ───────────────────────────────────
+      # How many reverse proxies sit in front; also makes the session cookie
+      # Secure (see app.js, "Running behind TLS"). run.sh sets it to 1 when
+      # ENABLE_HTTPS=true starts the caddy service below. With it at 1, logging
+      # in over plain http://localhost:PORT stops working — the browser will not
+      # send a Secure cookie over HTTP.
+      - TRUST_PROXY_HOPS=${TRUST_PROXY_HOPS:-0}
     depends_on:
       postgres:
         condition: service_healthy
@@ -91,6 +107,27 @@ services:
       timeout: 5s
       retries: 10
 
+  caddy:
+    image: caddy:2-alpine
+    container_name: dnd-tools-caddy
+    restart: unless-stopped
+    # Off unless the `https` profile is active (run.sh: ENABLE_HTTPS=true).
+    profiles: ["https"]
+    ports:
+      - "${HTTPS_PORT:-8443}:443"
+    environment:
+      - APP_PORT=${PORT:-3080}
+      - HTTPS_HOST=${HTTPS_HOST:-localhost}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro,z
+      # Keeps Caddy's local CA across restarts. Without it every restart makes a
+      # new CA, and the browser has to be told to trust it all over again.
+      - caddy_data:/data
+    depends_on:
+      - dnd-tools
+
 volumes:
   dnd_tools_data:
+    driver: local
+  caddy_data:
     driver: local

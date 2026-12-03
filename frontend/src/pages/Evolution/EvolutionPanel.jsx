@@ -16,7 +16,7 @@
  * with no character is campaign-wide, for a path or a teacher the whole
  * group shares.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Plus } from 'lucide-react';
 
 import { Button, Modal, FormField, Spinner } from '@/components/ui';
@@ -27,6 +27,7 @@ import LinkingTextarea from '@/components/LinkingTextarea';
 import CrossLinkPopover from '@/components/CrossLinkPopover';
 import { useCrossLinks } from '@/hooks/useCrossLinks';
 import PathCard from './PathCard';
+import { flashEntry, ancestorIds } from '@/utils/flashEntry';
 import { CATEGORIES, treeFor, countTree } from './constants';
 
 const INPUT = 'w-full bg-surface border border-border rounded-sm px-2 py-1.5 text-sm text-text';
@@ -36,7 +37,11 @@ function Group({ def, tree, open, onToggle, links, onLinkClick, actions, isOpen,
   const total = countTree(tree);
   return (
     <section className="flex flex-col gap-1.5">
-      <div className="sticky top-0 z-20 -mx-4 px-4 pt-2 pb-1 bg-surface
+      {/* `-top-4`, not `top-0`: the scroller (Manage Campaigns' tab body)
+          has `p-4`, and a sticky box stops at its padding edge — `top-0` left
+          a 1rem strip above the heading where cards scrolled by in view.
+          Same fix and reasoning as SessionsPanel's section heads. */}
+      <div className="sticky -top-4 z-20 -mx-4 px-4 pt-2 pb-1 bg-surface
                       flex items-center gap-2 border-b border-[var(--gold-dim)]">
         <button
           type="button"
@@ -72,7 +77,7 @@ function Group({ def, tree, open, onToggle, links, onLinkClick, actions, isOpen,
   );
 }
 
-export default function EvolutionPanel({ campaignId, players }) {
+export default function EvolutionPanel({ campaignId, players, initialWho = undefined, initialFocus = null }) {
   const { toast } = useToast();
   const confirm = useConfirm();
   const { targets, index, targetFor } = useCrossLinks(campaignId);
@@ -81,7 +86,7 @@ export default function EvolutionPanel({ campaignId, players }) {
   const [loading, setLoading] = useState(false);
   // null is "the party" and a real choice, so `undefined` means "not picked
   // yet" and the first player wins below.
-  const [who, setWho] = useState(undefined);
+  const [who, setWho] = useState(initialWho);
   const [openGroups, setOpenGroups] = useState(new Set(['path']));
   const [openCards, setOpenCards] = useState(new Set());
   const [form, setForm] = useState(null);
@@ -104,6 +109,20 @@ export default function EvolutionPanel({ campaignId, players }) {
     } catch (e) { fail(e); } finally { setLoading(false); }
   }, [campaignId, fail]);
   useEffect(() => { load(); }, [load]);
+
+  // Once, when the linked card has loaded: its column and parents unfolded,
+  // then marked. Whose cards are shown is already set, from initialWho.
+  const pendingFocus = useRef(initialFocus);
+  useEffect(() => {
+    const id = pendingFocus.current;
+    const item = id != null && items.find((i) => String(i.id) === String(id));
+    if (!item) return;
+    pendingFocus.current = null;
+    setOpenGroups((prev) => new Set(prev).add(item.category));
+    const above = ancestorIds(items, item.id);
+    setOpenCards((prev) => { const next = new Set(prev); above.forEach((a) => next.add(a)); return next; });
+    flashEntry(`evolution:${item.id}`);
+  }, [items]);
 
   /*
    * Sorted by name, with the party always last.

@@ -45,7 +45,7 @@ const imp = handlerCode('post', '/api/campaigns/import');
 
 describe('the export carries the NPC fields', () => {
   it('selects all of them, not just the name', () => {
-    expect(exp).toMatch(/SELECT n\.id, n\.name, n\.description, n\.public_info, n\.private_info, n\.is_public,\s*\n\s*n\.current_location_id, s\.stats_json/);
+    expect(exp).toMatch(/SELECT n\.id, n\.name, n\.description, n\.public_info, n\.private_info, n\.is_public,\s*\n\s*n\.current_location_id, n\.origin, s\.stats_json/);
     expect(exp, 'the old name-only query is still there')
       .not.toMatch(/SELECT id, name FROM campaign_npcs/);
   });
@@ -254,13 +254,14 @@ describe('surveys travel with their history', () => {
 });
 
 describe('the bundle version', () => {
-  it('is 13', () => {
+  it('is 14', () => {
     // 6 added the NPC detail fields and the journal; 7 the session prep;
     // 8 each NPC's stat block; 9 the surveys, with their whole history;
     // 10 a file that may be PARTIAL, naming its `parts`; 11 the campaign
-    // backlog; 12 character evolution; 13 timeline event visibility.
+    // backlog; 12 character evolution; 13 timeline event visibility;
+    // 14 backstory → NPC links and NPC origin.
     // Documentary only — see the next test.
-    expect(exp).toMatch(/version: 13/);
+    expect(exp).toMatch(/version: 14/);
   });
 
   it('is never read by the import', () => {

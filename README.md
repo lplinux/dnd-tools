@@ -76,6 +76,33 @@ SKIP_TESTS=1 bash run.sh   # bypass the test gate
 It needs Docker (or Podman) with Compose. A failing test stops the run before anything is built
 or started. The manual steps below are the same thing by hand, without containers.
 
+**It checks `.env` first** and stops, saying what is wrong, when:
+
+- `SESSION_SECRET` or `ID_SECRET` is missing or still the example placeholder;
+- `DB_PASSWORD` is missing;
+- `PORT` or `HTTPS_PORT` is not a valid port, or the two are the same;
+- `ENABLE_HTTPS` is something other than `true`/`false`, or `TRUST_PROXY_HOPS` is not a whole number.
+
+It only warns about a secret shorter than 32 characters, the example database password, and
+HTTPS settings that have no effect. Generate a secret with `openssl rand -hex 32`.
+
+> **Upgrading an existing install:** `ID_SECRET` signs every public share link. If your server
+> already shares links, put the value it already uses in `.env` (the app's built-in fallback is
+> `dnd-id-secret-change-me`), otherwise every existing link stops working.
+
+### HTTPS on your machine (optional)
+
+```bash
+ENABLE_HTTPS=true bash run.sh      # or ENABLE_HTTPS=true in .env
+```
+
+This also starts a **Caddy** container (`dnd-tools-caddy`, compose profile `https`) that serves
+the app at **https://localhost:8443** with a certificate from its own local authority, and tells
+the app it sits behind one proxy (`TRUST_PROXY_HOPS=1`), which makes the session cookie
+`Secure`. While it is on, log in through the https address — the plain `http://localhost:3080`
+one can no longer keep a session. `HTTPS_PORT` and `HTTPS_HOST` change the port and the name.
+The banner at the end of the run prints the two commands that make macOS trust the certificate.
+
 > **A fresh clone is missing `public/`, `pdfs/`, `.env` and `node_modules/` — that is correct.**
 > All four are gitignored: `public/app/` is Vite build output (`npm run build` creates it),
 > `pdfs/` is your own rulebooks, `.env` is copied from `.env.example` on first run, and
@@ -159,6 +186,20 @@ In `frontend/` there is also `npm run test:watch` for a watching Vitest.
 The suite is `environment: 'node'` over pure modules only — there is no DOM and no backend
 harness, so it runs in about a second. `run.sh` gates the bootstrap on it (step 5 of 15).
 
+### Checking what a player can see
+
+`scripts/check-player-visibility.mjs` asks a running server, with a **player's API token**, for
+everything a player must not get — DM-only routes, another seat's sheet, hidden NPCs and
+locations, DM-only journal entries — and reports each check as passed or failed. Read-only: it
+only sends GETs.
+
+```bash
+PLAYER_TOKEN=… CAMPAIGN="My Campaign" node scripts/check-player-visibility.mjs
+# optional: DM_TOKEN=… (compares against the DM's view), CHARACTER=…, BASE=http://localhost:3080, VERBOSE=1
+```
+
+Exit code 0 means everything passed, 1 a failure, 2 a setup problem (bad token, unknown campaign).
+
 `react-hooks/rules-of-hooks` is an **error**: it catches conditional-hook bugs, which have
 crashed a page here before. `exhaustive-deps` is a warning, because changing a dependency array
 needs judgement rather than a reflex fix.
@@ -203,6 +244,13 @@ docker compose up -d
 docker compose down
 ```
 
+The home page footer shows which code is running (version, commit, uncommitted changes). The
+image has no `.git`, so pass it in when building by hand — `run.sh` does this for you:
+
+```bash
+BUILD_ID="$(node lib/buildId.js)" docker compose build
+```
+
 ---
 
 ## Running with Podman
@@ -234,8 +282,12 @@ podman run -d \
 | `DB_PASSWORD` | Yes | — | PostgreSQL password |
 | `DB_NAME` | Yes | — | Database name |
 | `SESSION_SECRET` | Yes | — | Secret for session cookie signing |
-| `ID_SECRET` | No | `dnd-id-secret-change-me` | HMAC secret behind public share tokens — **change it**, or your links match every default deployment |
+| `ID_SECRET` | Yes for `run.sh` | `dnd-id-secret-change-me` | HMAC secret behind public share tokens — **change it**, or your links match every default deployment. `run.sh` refuses to start without it |
 | `PORT` | No | `3080` | HTTP listen port |
+| `ENABLE_HTTPS` | No | `false` | `true` → `run.sh` also starts the Caddy HTTPS proxy (see above) |
+| `HTTPS_PORT` | No | `8443` | Host port Caddy listens on |
+| `HTTPS_HOST` | No | `localhost` | Name Caddy issues the certificate for |
+| `TRUST_PROXY_HOPS` | No | `0` | How many proxies sit in front of the app. Above 0 the session cookie becomes `Secure`, so only set it behind a TLS proxy. `ENABLE_HTTPS` sets it to 1 |
 
 > `DATABASE_URL` is **not** read by `app.js`. Only `scripts/setup-db.js` and
 > `scripts/create-admin.js` understand it, so setting it on its own points the

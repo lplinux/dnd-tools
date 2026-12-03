@@ -321,6 +321,7 @@ export default function JournalPanel({
       </div>
 
       <GroupedEntries
+        entryKind="journal"
         entries={entries}
         field={GROUP_BY[groupBy].field}
         ungroupedLabel={GROUP_BY[groupBy].ungrouped}

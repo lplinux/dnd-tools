@@ -27,7 +27,7 @@ import { highlightElement, splitOnMatches } from '@/data/highlight';
 const ICONS = {
   journal: '📖', diary: '📔', 'player-diary': '📔', location: '📍',
   npc: '🧟', event: '📜', character: '🧝', 'dm-note': '📝', item: '🎴',
-  homebrew: '🧪',
+  homebrew: '🧪', session: '🗓', backlog: '📌', evolution: '🌱', connection: '🔗',
 };
 
 /** A cross-link's kind → the search result kind that shows it. */
@@ -88,6 +88,15 @@ function Body({ format, value, links, onLinkClick, terms }) {
   );
 }
 
+/**
+ * The module link, plus the field the search matched (`story`,
+ * `private_info`…) — so a character sheet opens on the tab that holds it.
+ */
+function withField(path, field) {
+  if (!field) return path;
+  return `${path}${path.includes('?') ? '&' : '?'}field=${encodeURIComponent(field)}`;
+}
+
 export default function SearchResultDetail({
   campaignId, target, depth, links, terms, onOpen, onBack, onClose,
 }) {
@@ -131,7 +140,7 @@ export default function SearchResultDetail({
             the module, not the entry — see the deep-linking item in TODO.md. */}
         {data?.path && (
           <Button variant="ghost" className="ml-auto"
-            onClick={() => { onClose(); navigate(data.path); }}>
+            onClick={() => { onClose(); navigate(withField(data.path, target.field)); }}>
             Open in the module ↗
           </Button>
         )}

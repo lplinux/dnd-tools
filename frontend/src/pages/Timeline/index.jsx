@@ -93,12 +93,16 @@ export default function Timeline() {
   // switches to campaign mode and selects that campaign (and player's timeline).
   const [searchParams] = useSearchParams();
   const deepLinkedRef = useRef(false);
+  const [pendingEvent, setPendingEvent] = useState(null);
   useEffect(() => {
     if (deepLinkedRef.current || !user) return;
     const campaignParam = searchParams.get('campaign');
     const playerParam = searchParams.get('player');
     if (!campaignParam && searchParams.get('mode') !== 'private') return;
     deepLinkedRef.current = true;
+    // &event=<id> (from Search): once its timeline is drawn, scroll to it and
+    // open it — see the effect below.
+    if (searchParams.get('event')) setPendingEvent(String(searchParams.get('event')));
     setMode('campaign');
     (async () => {
       await campaignTl.loadCampaigns();
@@ -108,8 +112,11 @@ export default function Timeline() {
       // Manage Campaigns links the DM's own timelines by bare player id, like
       // anyone else's. Open them as the DM's private timeline, or every event
       // tagged with an NPC or a party member has no actor to be drawn under.
+      // &world=1 (from Search) is an event on the DM's World Timeline.
       const isDmOwn = dmId != null && String(playerParam) === String(dmId);
-      await campaignTl.selectPlayerOption(isDmOwn ? `dm_private_${dmId}` : String(playerParam), campaignParam);
+      const option = !isDmOwn ? String(playerParam)
+        : searchParams.get('world') === '1' ? `dm_world_${dmId}` : `dm_private_${dmId}`;
+      await campaignTl.selectPlayerOption(option, campaignParam);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams, user]);
@@ -198,7 +205,24 @@ export default function Timeline() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fitKey]);
 
+  // The event a link named, opened once the timeline holding it has loaded.
+  useEffect(() => {
+    if (!pendingEvent) return;
+    const ev = tl.db.events.find((e) => String(e.id) === pendingEvent);
+    if (!ev) return;
+    setPendingEvent(null);
+    jumpToEvent(ev.id);
+    openModal('view-event', ev);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingEvent, tl.db.events]);
+
   const onEventClick = (id) => openModal('view-event', tl.db.events.find((e) => e.id === id));
+  // The combined view (what a player reads) cannot edit, but it must still
+  // open an event — the hover box is only a preview of the description.
+  const onReadEvent = (id) => {
+    const ev = viewTl.db.events.find((e) => e.id === id) ?? tl.db.events.find((e) => e.id === id);
+    if (ev) openModal('view-event', { ...ev, readOnly: true, readOnlyNote: ev.readOnly ? null : 'Read only in the combined view' });
+  };
 
   return (
     <>
@@ -341,7 +365,7 @@ export default function Timeline() {
               onDelete={(id) => { if (window.confirm('Delete this event?')) tl.deleteEvent(id); }}
             />
           ) : (
-            <TimelineCanvas ref={canvasRef} tl={viewTl} onEventClick={isCombined ? undefined : onEventClick} readOnly={isCombined} />
+            <TimelineCanvas ref={canvasRef} tl={viewTl} onEventClick={isCombined ? onReadEvent : onEventClick} readOnly={isCombined} />
           )}
         </div>
       </div>

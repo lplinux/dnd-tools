@@ -108,7 +108,7 @@ export function CharacterTab({ charData, playerId, actions, publicLink }) {
       <Card title="👤 Identity">
         <div className="flex flex-col gap-3">
           <FormField label="Character Name">
-            <input type="text" value={form.name} onChange={ff('name')}
+            <input data-entry="field:name" type="text" value={form.name} onChange={ff('name')}
               placeholder="Character Name…" className={INPUT_CLS} />
           </FormField>
 
@@ -138,7 +138,7 @@ export function CharacterTab({ charData, playerId, actions, publicLink }) {
       {/* Story */}
       <Card title="📖 Story &amp; Background">
         <FormField label="Story / Background">
-          <textarea value={form.story} onChange={ff('story')} rows={5}
+          <textarea data-entry="field:story" value={form.story} onChange={ff('story')} rows={5}
             placeholder="Your character's origin and history…" className={TA_CLS} />
         </FormField>
       </Card>
@@ -147,16 +147,16 @@ export function CharacterTab({ charData, playerId, actions, publicLink }) {
       <Card title="🎭 Traits, Flaws &amp; Goals">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <FormField label="Personality Traits">
-            <textarea value={form.traits} onChange={ff('traits')} rows={3}
+            <textarea data-entry="field:traits" value={form.traits} onChange={ff('traits')} rows={3}
               placeholder="Personality traits…" className={TA_CLS} />
           </FormField>
           <FormField label="Flaws">
-            <textarea value={form.flaws} onChange={ff('flaws')} rows={3}
+            <textarea data-entry="field:flaws" value={form.flaws} onChange={ff('flaws')} rows={3}
               placeholder="Flaws and weaknesses…" className={TA_CLS} />
           </FormField>
         </div>
         <FormField label="Goals &amp; Motivations" className="mt-3">
-          <textarea value={form.goals} onChange={ff('goals')} rows={3}
+          <textarea data-entry="field:goals" value={form.goals} onChange={ff('goals')} rows={3}
             placeholder="What drives your character…" className={TA_CLS} />
         </FormField>
       </Card>
@@ -427,7 +427,7 @@ export function PublicInfoTab({ charData, actions }) {
       <p className="text-text-dim text-xs mb-3 italic">
         Visible to all players in the campaign, and on the share link. Markdown works here.
       </p>
-      <textarea value={text} onChange={e => setText(e.target.value)} rows={12}
+      <textarea data-entry="field:public_info" value={text} onChange={e => setText(e.target.value)} rows={12}
         placeholder={'Information other players can see about your character…\n\n'
           + '**bold**, *italic*, - a list, # a heading'}
         className={TA_CLS} />
@@ -456,7 +456,7 @@ export function PrivateTab({ charData, actions }) {
       <p className="text-text-dim text-xs mb-3 italic">
         Only you and the DM can see this. Markdown works here.
       </p>
-      <textarea value={text} onChange={e => setText(e.target.value)} rows={12}
+      <textarea data-entry="field:private_info" value={text} onChange={e => setText(e.target.value)} rows={12}
         placeholder="Secrets, private thoughts, hidden goals…"
         className={TA_CLS} />
       <SaveRow onSave={handleSave} saving={saving} />
@@ -586,7 +586,7 @@ export function DmNotesTab({ notes: rawNotes, isDM = true, actions }) {
           style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}
         >
           {notes.map(note => (
-            <div key={note.id}
+            <div key={note.id} data-entry={`dm-note:${note.id}`}
               className={`bg-surface2 border rounded-sm p-2.5 ${note.dm_visible ? 'border-[var(--gold-dim)]' : 'border-border'}`}>
               {/* Markdown, like the diary and the journal. A DM note is one of
                   the longest things written in this app — plot hooks with a

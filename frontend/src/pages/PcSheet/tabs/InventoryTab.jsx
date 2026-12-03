@@ -801,7 +801,14 @@ export default function InventoryTab({
             // returns them newest-first, which is the right order for a
             // library you are building and the wrong one for a list you are
             // looking something up in.
-            .sort((a, b) => String(a.name ?? '').localeCompare(String(b.name ?? '')));
+            //
+            // Then by tier: the tiers of an evolving item usually share its
+            // name, and a name-only sort left them in API order — tier 2, 3,
+            // then 1. Non-evolving cards are tier 0; id breaks any last tie so
+            // the order never shuffles between renders.
+            .sort((a, b) => String(a.name ?? '').localeCompare(String(b.name ?? ''))
+              || (tierById.get(a.id)?.tier ?? 0) - (tierById.get(b.id)?.tier ?? 0)
+              || Number(a.id) - Number(b.id));
           if (assignable.length === 0) {
             return (
               <p className="text-[0.75rem] text-text-dim">

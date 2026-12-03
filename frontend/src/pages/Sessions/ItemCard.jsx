@@ -84,6 +84,9 @@ export default function ItemCard({
   // session is a record, and editing it means marking it prepared again.
   locked = false,
   drag = null, onDragStart, onDragEnd, onMove,
+  // What Search calls this card — `session` or `backlog` — so a link can
+  // find it on the page (utils/flashEntry).
+  entryKind = 'session',
 }) {
   const kids = item.children ?? [];
   const [overCard, setOverCard] = useState(false);
@@ -115,6 +118,7 @@ export default function ItemCard({
       <DropLine active={canDrop}
         onDrop={() => onMove(drag.id, item.parent_id ?? null, index, item.section)} />
       <div
+        data-entry={`${entryKind}:${item.id}`}
         draggable={!readOnly && !locked}
         onDragStart={(e) => { e.stopPropagation(); onDragStart(item); }}
         onDragEnd={onDragEnd}
@@ -202,6 +206,7 @@ export default function ItemCard({
           readOnly={readOnly} locked={locked}
           isOpen={isOpen} onToggle={onToggle}
           drag={drag} onDragStart={onDragStart} onDragEnd={onDragEnd} onMove={onMove}
+          entryKind={entryKind}
         />
       ))}
       {/* The tail of this card's own child list, so something can be dropped

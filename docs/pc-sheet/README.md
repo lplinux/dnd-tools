@@ -88,6 +88,15 @@ A relationship tracker with two views:
 - **➕ Add Relation** — directly below the list, above the graph
 - **Graph view** — SVG diagram separating family (left) from social (right) connections. Re-renders automatically when the tab is opened or the panel is resized.
 
+**A relationship can be one of the campaign's NPCs.** The DM links them in Manage Campaigns → NPCs
+(*From the characters' backstories*). A linked relationship gets a green outer ring on the graph and
+the NPC's name in its tooltip. A player sees this only once the DM has revealed that NPC; until then
+the relationship looks exactly as they wrote it. A DM connection from you to that same NPC is not
+drawn a second time.
+
+DM connections shown on a player's graph never point at an NPC the player has not met, or at a
+relative the DM keeps hidden — those are left out entirely, names included.
+
 #### Relationship types
 
 | Type | Branch |
@@ -114,6 +123,14 @@ in a different campaign. There is no quantity: these are artifacts, not stock.
 | Rename or restack | — (the name belongs to the card) | via the Item Cards module |
 | Give to another character | ✅ | ✅ |
 | Remove from the inventory | — | ✅ |
+
+**Grant from library** lists the DM's cards by name; the tiers of an evolving item follow each other
+in order (1, 2, 3).
+
+**It keeps itself current.** While the Inventory tab is open it asks the server again when it opens,
+when you come back to the browser window or tab, and every 20 seconds while the page is visible — so
+an item or coins the DM grants appear without a reload. It does not check while you are typing in a
+field, and it replaces only the item list and the four coin amounts.
 
 **Carried gear** is everything else: rope, rations, coin, potions. Free-text rows the player owns
 and manages, and the only kind with a **quantity**. Consumables live here deliberately — authoring
@@ -253,7 +270,9 @@ a copy.
 ### 🔗 Campaign Links
 
 Everything your DM has shared with the table, in one place — the public journey maps and the
-shared timelines, each as a link that opens a read-only page.
+shared timelines, each as a link that opens a read-only page — plus the **People** (NPCs) you have
+met and the **Places** you know, each in up to four columns. Click a person or place to read what
+the table knows about them; a place lists the people known to be there.
 
 Opening one needs you logged in **and** playing in that campaign, so a link that escapes the
 table shows a stranger nothing. Nothing appears here until it has actually been shared: an
@@ -262,9 +281,8 @@ unshared map is not listed, and its name is never sent to the browser.
 The DM sees the same list a player does. The tab answers *what has the table been given*, not
 *what exists*.
 
-An **NPCs** section is prepared and deliberately empty — `campaign_npcs` has no visibility flag,
-so listing them today would mean showing players every NPC the DM has ever named. The section
-renders only once the server returns some.
+People and Places show only what the DM has revealed: a hidden NPC or location is never sent to a
+player, and an NPC standing in a hidden place is listed without a location.
 
 ### Printing the sheet
 
@@ -290,6 +308,8 @@ Notes the DM keeps against a character, each with a visibility toggle:
 **A player** sees the tab only once the DM has shared at least one note, and then sees just the
 shared ones, read-only — no compose box, no toggle, no delete. The API never sends a player a
 hidden note, so nothing is hidden in the browser only.
+
+A long note is cut short in the list with **Read more**, which opens the whole note in a pop-up.
 
 ---
 

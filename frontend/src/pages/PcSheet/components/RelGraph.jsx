@@ -86,6 +86,11 @@ function nodeEl({ r: rel, x, y }, COL, RING, TCOL, onHover, onLeave, onClick) {
         fill={COL[rt] || COL.Other}
         stroke={RING[rt] || RING.Other}
         strokeWidth={1.8} />
+      {/* This person is one of the campaign's NPCs — the NPC's green ring.
+          `npc_name` only arrives for a player once that NPC is revealed. */}
+      {rel.npc_name && (
+        <circle cx={x} cy={y} r={NR + 3} fill="none" stroke="#7ab050" strokeWidth={1.4} />
+      )}
       <text x={x} y={y + 4} textAnchor="middle"
         fill={TCOL[rt] || TCOL.Other}
         fontSize={8.5} fontFamily="Cinzel,Georgia,serif">
@@ -295,11 +300,26 @@ export default function RelGraph({ relationships, crossConnections = [], playerI
     if (t === 'relationship') { const nm = c[`${side}_rel_name`]; return nm ? (myRelIds.has(c[`${side}_entity_id`]) ? nm : `${c[`${side}_player_name`] || '?'}: ${nm}`) : 'Rel'; }
     return '?';
   };
+  // NPC id → my relationship that IS that NPC. A connection to such an NPC is
+  // drawn to that relationship's circle, not to a second circle below.
+  const myRelByNpc = new Map();
+  relationships.forEach(r => { if (r.npc_id != null && !myRelByNpc.has(r.npc_id)) myRelByNpc.set(r.npc_id, r.id); });
   const seenCx = new Set();
   const crossRaw = [];
   (crossConnections || []).forEach(c => {
     if (seenCx.has(c.id)) return;
     seenCx.add(c.id);
+    // Me → an NPC one of my relationships already IS (or that relationship →
+    // its own NPC): the link says it, so the repeat is not drawn. A line from
+    // one of my OTHER people to that NPC is real information and stays.
+    const npcSide = c.from_entity_type === 'npc' ? 'from' : c.to_entity_type === 'npc' ? 'to' : null;
+    if (npcSide) {
+      const otherSide = npcSide === 'from' ? 'to' : 'from';
+      const linkedRel = myRelByNpc.get(c[`${npcSide}_entity_id`]);
+      const ot = c[`${otherSide}_entity_type`], oid = c[`${otherSide}_entity_id`];
+      if (linkedRel != null && ((ot === 'player' && Number(oid) === Number(playerId))
+        || (ot === 'relationship' && oid === linkedRel))) return;
+    }
     const fromMine = isMine(c.from_entity_type, c.from_entity_id);
     const toMine = isMine(c.to_entity_type, c.to_entity_id);
     const mySide = (!fromMine && toMine) ? 'to' : 'from';
@@ -569,6 +589,7 @@ export default function RelGraph({ relationships, crossConnections = [], playerI
         }}>
           <strong>{tooltip.rel.name}</strong>
           {tooltip.rel.status_label && <div style={{ color: 'var(--text-dim)' }}>{tooltip.rel.status_label}</div>}
+          {tooltip.rel.npc_name && <div style={{ color: '#9aba70', fontSize: 10 }}>🧟 {tooltip.rel.npc_name}</div>}
           {tooltip.rel.is_dm_only && <div style={{ color: 'var(--text-muted)', fontSize: 10 }}>🔒 DM only</div>}
           {onEditRelation && <div style={{ color: 'var(--gold)', fontSize: 10, marginTop: 2 }}>Click to edit</div>}
         </div>

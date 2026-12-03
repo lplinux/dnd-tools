@@ -66,7 +66,7 @@ export default function PathCard({
 
   return (
     <div style={{ marginLeft: depth ? 16 : 0 }} className={depth ? 'border-l border-border pl-3' : ''}>
-      <div className="bg-surface2 border border-border rounded-sm p-2.5 mb-2
+      <div data-entry={`evolution:${item.id}`} className="bg-surface2 border border-border rounded-sm p-2.5 mb-2
                       flex flex-col gap-1.5 hover:border-border2 transition-colors">
         <div className="flex items-start gap-2 flex-wrap">
           {kids.length > 0 ? (

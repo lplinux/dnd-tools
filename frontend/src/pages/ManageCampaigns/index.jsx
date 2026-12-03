@@ -17,6 +17,8 @@ import { Upload, Download, Trash2, Undo2, ChevronRight, ChevronDown, Maximize2, 
 import AppHeader               from '@/components/layout/AppHeader';
 import { Button, Spinner, Modal, FormField } from '@/components/ui';
 import { useManageCampaigns } from '@/hooks/useManageCampaigns';
+import { useArrival }         from '@/hooks/useArrival';
+import { flashEntry }         from '@/utils/flashEntry';
 import { useConfirm }          from '@/contexts/ConfirmContext';
 import { useToast }            from '@/hooks/useToast';
 import { campaignsApi }        from '@/api/campaigns';
@@ -244,10 +246,29 @@ export default function ManageCampaigns() {
     createCampaign, exportCampaign, importFile, importPcSheetInto, importTimelineInto,
     addPlayer, deletePlayer, reassignPlayer, createTimeline,
     addLocation, editLocation, deleteLocation, toggleLocVisibility,
-    addNpcs, editNpc, toggleNpcVisibility, deleteNpc,
+    addNpcs, editNpc, toggleNpcVisibility, deleteNpc, patchNpc, reloadNpcs,
     saveTodayMarker, refreshMeta, deleteCampaign, restoreCampaign, purgeCampaign, exportTrashed,
     importAsk, answerImport,
   } = mc;
+
+  /*
+   * A link INTO a tab — Search's "Open in the module":
+   *   ?tab=sessions&session=12   the Sessions tab, on that session
+   *   ?tab=npcs&focus=7          the NPCs tab, that NPC filtered and open
+   *   ?tab=locations&focus=4     likewise for a location
+   *   ?tab=evolution&who=3       Evolution, on that seat ('party' for the party)
+   * Search lives on this page, so a bare /manage-campaigns changed nothing
+   * and left the DM on Search.
+   */
+  const [arrival, setArrival] = useState({});
+  useArrival(true, ({ tab, ...rest }) => {
+    if (!TABS.some((t) => t.id === tab)) return;
+    setActiveTab(tab);
+    setArrival(rest);
+    // The Journal opens with every group open; the entry only needs finding.
+    if (tab === 'journal' && rest.focus) flashEntry(`journal:${rest.focus}`);
+  });
+  const focusSession = arrival.session ?? null;
 
   /*
    * Full screen: the tab body lifted over the whole page, header and all.
@@ -325,6 +346,7 @@ export default function ManageCampaigns() {
       case 'locations':
         return (
           <LocationsTab
+            focusId={arrival.focus ? Number(arrival.focus) : null}
             locations={locations}
             campaignId={currentId}
             npcs={npcs}
@@ -334,10 +356,14 @@ export default function ManageCampaigns() {
       case 'npcs':
         return (
           <NpcsTab
+            focusId={arrival.focus ? Number(arrival.focus) : null}
             npcs={npcs}
             locations={locations}
             campaignId={currentId}
-            actions={{ addNpcs, editNpc, toggleNpcVisibility, deleteNpc }}
+            // patchNpc: a saved or deleted stat block flips the row's ⚔
+            // in place. Without it the optional call in NpcsTab did nothing
+            // and the ⚔ stayed grey until the next full reload.
+            actions={{ addNpcs, editNpc, toggleNpcVisibility, deleteNpc, patchNpc, reloadNpcs }}
           />
         );
       case 'timelines':
@@ -355,8 +381,11 @@ export default function ManageCampaigns() {
       case 'sessions':
         return (
           <SessionsPanel
-            key={currentId}
+            key={`${currentId}:${focusSession ?? ''}:${arrival.focus ?? ''}:${arrival.backlog ?? ''}`}
             campaignId={currentId}
+            initialSessionId={focusSession}
+            initialItemId={arrival.focus ?? null}
+            initialBacklogId={arrival.backlog ?? null}
             calendarType={currentCampaign.calendar_type ?? 'harptos'}
             todayMarker={meta?.today_marker != null ? parseInt(meta.today_marker, 10) : null}
             onTodayMarkerChanged={refreshMeta}
@@ -365,7 +394,15 @@ export default function ManageCampaigns() {
       case 'encounter':
         return <EncounterTab key={currentId} campaignId={currentId} npcs={npcs} />;
       case 'evolution':
-        return <EvolutionPanel key={currentId} campaignId={currentId} players={players} />;
+        return (
+          <EvolutionPanel
+            key={`${currentId}:${arrival.who ?? ''}:${arrival.focus ?? ''}`}
+            campaignId={currentId}
+            players={players}
+            initialWho={arrival.who === 'party' ? null : arrival.who ? Number(arrival.who) : undefined}
+            initialFocus={arrival.focus ?? null}
+          />
+        );
       case 'surveys':
         return <SurveysPanel key={currentId} campaignId={currentId} />;
       case 'search':
@@ -444,6 +481,9 @@ export default function ManageCampaigns() {
                 counts={tabCounts}
                 onSelect={(tab) => {
                   setActiveTab(tab);
+                  // A tab picked by hand opens as it always did, not on the
+                  // session a search once pointed at.
+                  setArrival({});
                 }}
               />
 

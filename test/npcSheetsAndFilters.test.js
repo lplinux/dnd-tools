@@ -84,10 +84,11 @@ describe('filtering the NPC list', () => {
 });
 
 describe('granting an item from the library', () => {
-  it('sorts by name', () => {
+  it('sorts by name, then by tier', () => {
     // The API returns newest-first, which is right for a library you are
-    // building and wrong for one you are looking something up in.
-    expect(INVENTORY).toMatch(/\.sort\(\(a, b\) => String\(a\.name \?\? ''\)\.localeCompare\(String\(b\.name \?\? ''\)\)\)/);
+    // building and wrong for one you are looking something up in. The tiers of
+    // an evolving item share its name, so name alone left them as 2, 3, 1.
+    expect(INVENTORY).toMatch(/\.sort\(\(a, b\) => String\(a\.name \?\? ''\)\.localeCompare\(String\(b\.name \?\? ''\)\)\s*\|\| \(tierById\.get\(a\.id\)\?\.tier \?\? 0\) - \(tierById\.get\(b\.id\)\?\.tier \?\? 0\)/);
   });
 
   it('searches name, type and rarity', () => {

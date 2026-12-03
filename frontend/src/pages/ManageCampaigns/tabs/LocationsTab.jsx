@@ -4,7 +4,7 @@
  * Nested location tree: add, edit (modal), delete, toggle visibility.
  */
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Globe, Lock, Map as MapIcon, Pencil, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Modal, FormField } from '@/components/ui';
@@ -92,7 +92,7 @@ function LocationRow({ loc, childrenOf, depth, actions, onEdit, onRead, onMap })
   );
 }
 
-export default function LocationsTab({ locations, campaignId, npcs = [], actions }) {
+export default function LocationsTab({ locations, campaignId, npcs = [], actions, focusId = null }) {
   const navigate = useNavigate();
   const [search, setSearch]   = useState('');
   const openMap = (loc) =>
@@ -112,6 +112,18 @@ export default function LocationsTab({ locations, campaignId, npcs = [], actions
     },
     at: { x: e.clientX, y: e.clientY },
   });
+  // Arriving from Search on one place: the list narrowed to it and its card
+  // open, once — the DM can clear the search like any other.
+  const focused = useRef(null);
+  useEffect(() => {
+    const loc = focusId != null && focused.current !== focusId
+      && locations.find((l) => Number(l.id) === focusId);
+    if (!loc) return;
+    focused.current = focusId;
+    setSearch(loc.name);
+    openRead(loc, { clientX: window.innerWidth / 2, clientY: 160 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusId, locations]);
   const [form,   setForm]     = useState({ name: '', parentId: '', sizeType: '', description: '' });
   const [adding, setAdding]   = useState(false);
   const [editLoc, setEditLoc] = useState(null);   // location object being edited

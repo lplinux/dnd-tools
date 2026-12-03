@@ -20,8 +20,8 @@
  * in later, when they turn out to matter.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Eye, EyeOff, MapPin, Pencil, Trash2, Swords, Skull, CircleHelp } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Eye, EyeOff, MapPin, Pencil, Trash2, Swords, Skull, CircleHelp, ScrollText, Link2 } from 'lucide-react';
 
 import { Button, Modal, FormField, Spinner } from '@/components/ui';
 import StatsSheetFrame from '@/components/StatsSheetFrame';
@@ -30,6 +30,7 @@ import { useToast } from '@/hooks/useToast';
 import CrossLinkPopover from '@/components/CrossLinkPopover';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import { homebrewApi } from '@/api/homebrew';
+import BackstoryPeoplePanel from './BackstoryPeoplePanel';
 
 /**
  * Alive, dead, or nobody knows.
@@ -77,7 +78,33 @@ const FILTER_CLS = 'bg-surface2 border border-border2 text-text px-2 py-1.5 roun
  */
 const NO_LOCATION = '\u0000none';
 
-export default function NpcsTab({ npcs, locations = [], campaignId, actions }) {
+/** "Aria's uncle; Bram's sister" — the backstory relationships that are this NPC. */
+function knownFrom(n) {
+  return (n.backstory_links ?? [])
+    .map((l) => (l.relation_type ? `${l.of_name}'s ${l.relation_type}` : `${l.of_name}'s ${l.name}`))
+    .join('; ');
+}
+
+/*
+ * The mark beside a name for where this NPC came from. A scroll for one
+ * promoted from a player's backstory; a chain for one of the setting's own
+ * who also appears in a backstory. Nothing for the rest — most rows.
+ */
+function OriginMark({ n }) {
+  const from = knownFrom(n);
+  if (n.origin === 'backstory') {
+    return (
+      <ScrollText size={12} className="text-gold flex-shrink-0" aria-label="From a backstory"
+        title={`From a player's backstory${from ? ` — ${from}` : ''}`} />
+    );
+  }
+  if (from) {
+    return <Link2 size={12} className="text-text-muted flex-shrink-0" aria-label="In a backstory" title={`Also ${from}`} />;
+  }
+  return null;
+}
+
+export default function NpcsTab({ npcs, locations = [], campaignId, actions, focusId = null }) {
   const confirm = useConfirm();
   const { toast } = useToast();
   const [input, setInput] = useState('');
@@ -94,10 +121,22 @@ export default function NpcsTab({ npcs, locations = [], campaignId, actions }) {
   const [fLoc, setFLoc] = useState('');
   const [fLife, setFLife] = useState('');
   const [fMet, setFMet] = useState('');
+  const [fOrigin, setFOrigin] = useState('');
   // The read-only card, opened by clicking a row. Reading an NPC and editing
   // one are different intents, and the edit modal is a poor reader: it is a
   // stack of textareas. The pencil still opens that.
   const [card, setCard] = useState(null);   // { target, at } | null
+  // Arriving from Search on one NPC: the list narrowed to them and their card
+  // open, once — the DM can clear the filter like any other.
+  const focused = useRef(null);
+  useEffect(() => {
+    const n = focusId != null && focused.current !== focusId && npcs.find((x) => Number(x.id) === focusId);
+    if (!n) return;
+    focused.current = focusId;
+    setFLoc(''); setFLife(''); setFMet(''); setFOrigin('');
+    setQuery(n.name);
+    setCard({ target: { ...n, kind: 'npc' }, at: { x: window.innerWidth / 2, y: 160 } });
+  }, [focusId, npcs]);
   // The NPC whose stat block is open, and that sheet once it has loaded.
   const [sheetFor, setSheetFor] = useState(null);
   const [sheet, setSheet] = useState(null);     // { exists, stats } | null
@@ -121,9 +160,12 @@ export default function NpcsTab({ npcs, locations = [], campaignId, actions }) {
       // every NPC that predates the column has null.
       if (fLife && (n.life_state ?? 'alive') !== fLife) return false;
       if (fMet && String(!!n.is_public) !== fMet) return false;
+      if (fOrigin && (n.origin ?? 'campaign') !== fOrigin) return false;
       return true;
     });
-  }, [sorted, query, fLoc, fLife, fMet]);
+  }, [sorted, query, fLoc, fLife, fMet, fOrigin]);
+  // Only worth a filter once some NPC came from a backstory.
+  const anyBackstory = useMemo(() => sorted.some((n) => n.origin === 'backstory'), [sorted]);
 
   /*
    * Built from the NPCs themselves rather than from `locations`, so the
@@ -135,8 +177,8 @@ export default function NpcsTab({ npcs, locations = [], campaignId, actions }) {
     return names.sort((a, b) => a.localeCompare(b));
   }, [sorted]);
 
-  const anyFilter = !!(query.trim() || fLoc || fLife || fMet);
-  const clearFilters = () => { setQuery(''); setFLoc(''); setFLife(''); setFMet(''); };
+  const anyFilter = !!(query.trim() || fLoc || fLife || fMet || fOrigin);
+  const clearFilters = () => { setQuery(''); setFLoc(''); setFLife(''); setFMet(''); setFOrigin(''); };
 
   const locationOpts = useMemo(
     () => [...locations].sort((a, b) => a.name.localeCompare(b.name)),
@@ -228,6 +270,8 @@ export default function NpcsTab({ npcs, locations = [], campaignId, actions }) {
       private_info: n.private_info ?? '',
       current_location_id: n.current_location_id ?? '',
       life_state: n.life_state ?? 'alive',
+      origin: n.origin ?? 'campaign',
+      known_from: knownFrom(n),
     });
   }
 
@@ -243,6 +287,7 @@ export default function NpcsTab({ npcs, locations = [], campaignId, actions }) {
         private_info: form.private_info,
         current_location_id: form.current_location_id || null,
         life_state: form.life_state,
+        origin: form.origin,
       });
       setForm(null);
     } catch (e) {
@@ -272,6 +317,11 @@ export default function NpcsTab({ npcs, locations = [], campaignId, actions }) {
         />
         <Button variant="accent" loading={adding} onClick={handleAdd}>Add</Button>
       </div>
+
+      {/* The backstory review sits under the add box: both are "who is in
+          this campaign", and the review is how a backstory person becomes an
+          NPC without being typed in twice. */}
+      <BackstoryPeoplePanel campaignId={campaignId} npcs={npcs} onNpcsChanged={actions.reloadNpcs} />
 
       <p className="text-text-muted text-xs italic">
         New NPCs start <strong>hidden</strong>. Click the eye to reveal one once the party has
@@ -314,6 +364,14 @@ export default function NpcsTab({ npcs, locations = [], campaignId, actions }) {
               <option value="true">Revealed</option>
               <option value="false">Not met yet</option>
             </select>
+            {anyBackstory && (
+              <select value={fOrigin} onChange={(e) => setFOrigin(e.target.value)}
+                aria-label="Filter by where they came from" className={FILTER_CLS}>
+                <option value="">Any origin</option>
+                <option value="campaign">The setting&apos;s own</option>
+                <option value="backstory">From a backstory</option>
+              </select>
+            )}
             {anyFilter && (
               <button type="button" onClick={clearFilters}
                 className="text-[0.7rem] text-text-muted hover:text-gold underline">
@@ -383,6 +441,7 @@ export default function NpcsTab({ npcs, locations = [], campaignId, actions }) {
                         {n.name}
                       </strong>
                       <LifeMark state={n.life_state} />
+                      <OriginMark n={n} />
                       {/* Both states are the same control, because they are
                           the same intent — "show me this one's numbers". An
                           NPC with no sheet gets a faint sword that makes one
@@ -436,36 +495,35 @@ export default function NpcsTab({ npcs, locations = [], campaignId, actions }) {
         onClose={() => setForm(null)}
         onSubmit={save}
         title={form?.name ? `Edit ${form.name}` : 'Edit NPC'}
-        /* Three textareas — description, public and private — do not fit
-           in the 448px default. */
-        className="max-w-2xl"
+        /* Three long textareas — description, public and private — were
+           cramped even at 672px. Three quarters of the screen (a little more
+           on a narrow one), and nearly its full height. `!` because Modal's
+           own max-w-md / max-h-[85vh] would otherwise win on stylesheet order. */
+        className="!max-w-[max(75vw,min(48rem,94vw))] !max-h-[92vh]"
       >
         {form && (
           <div className="flex flex-col gap-3">
-            <FormField label="Name">
-              <input type="text" value={form.name} onChange={set('name')} className={INPUT_CLS} maxLength={255} />
-            </FormField>
+            {/* Name, place and status on one row once there is room for it. */}
+            <div className="grid grid-cols-1 lg:grid-cols-[2fr_2fr_1fr_1fr] gap-3">
+              <FormField label="Name">
+                <input type="text" value={form.name} onChange={set('name')} className={INPUT_CLS} maxLength={255} />
+              </FormField>
 
-            <FormField label="Currently at">
-              <select
-                value={form.current_location_id ?? ''}
-                onChange={set('current_location_id')}
-                className={INPUT_CLS}
-              >
-                <option value="">— Nowhere in particular —</option>
-                {locationOpts.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}{l.is_public ? '' : ' (hidden)'}
-                  </option>
-                ))}
-              </select>
-              <p className="text-text-muted text-[0.7rem] mt-1">
-                Change it as they move. Their journey over time comes from timeline events
-                tagged with them, and is drawn on the journey map.
-              </p>
-            </FormField>
+              <FormField label="Currently at">
+                <select
+                  value={form.current_location_id ?? ''}
+                  onChange={set('current_location_id')}
+                  className={INPUT_CLS}
+                >
+                  <option value="">— Nowhere in particular —</option>
+                  {locationOpts.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.name}{l.is_public ? '' : ' (hidden)'}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <FormField label="Status">
                 <select value={form.life_state} onChange={set('life_state')} className={INPUT_CLS}>
                   {Object.entries(LIFE).map(([id, v]) => (
@@ -473,29 +531,49 @@ export default function NpcsTab({ npcs, locations = [], campaignId, actions }) {
                   ))}
                 </select>
               </FormField>
+
+              <FormField label="Origin">
+                <select value={form.origin} onChange={set('origin')} className={INPUT_CLS}>
+                  <option value="campaign">The setting&apos;s own</option>
+                  <option value="backstory">From a backstory</option>
+                </select>
+              </FormField>
             </div>
+            {form.known_from && (
+              <p className="text-text-dim text-xs -mt-1">
+                <Link2 size={11} className="inline mr-1" />
+                Known from the backstories as: <strong>{form.known_from}</strong>
+              </p>
+            )}
+            <p className="text-text-muted text-[0.7rem] -mt-1">
+              Currently at: change it as they move. Their journey over time comes from timeline
+              events tagged with them, and is drawn on the journey map.
+            </p>
 
             <FormField label="Description">
-              <textarea value={form.description} onChange={set('description')} rows={5} className={INPUT_CLS} />
+              <textarea value={form.description} onChange={set('description')} rows={7} className={INPUT_CLS} />
               <p className="text-text-muted text-[0.7rem] mt-1">
                 Who they are. Players see this once the NPC is revealed.
               </p>
             </FormField>
 
-            <FormField label="Public info">
-              <textarea value={form.public_info} onChange={set('public_info')} rows={5} className={INPUT_CLS} />
-              <p className="text-text-muted text-[0.7rem] mt-1">
-                What the party has learned. Players see this too, on the card — not in the
-                table above, which shows the description only.
-              </p>
-            </FormField>
+            {/* Side by side when wide: what the party knows next to what only the DM does. */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              <FormField label="Public info">
+                <textarea value={form.public_info} onChange={set('public_info')} rows={12} className={INPUT_CLS} />
+                <p className="text-text-muted text-[0.7rem] mt-1">
+                  What the party has learned. Players see this too, on the card — not in the
+                  table above, which shows the description only.
+                </p>
+              </FormField>
 
-            <FormField label="Private info">
-              <textarea value={form.private_info} onChange={set('private_info')} rows={6} className={INPUT_CLS} />
-              <p className="text-text-muted text-[0.7rem] mt-1">
-                Yours alone. Never sent to a player, revealed or not.
-              </p>
-            </FormField>
+              <FormField label="Private info">
+                <textarea value={form.private_info} onChange={set('private_info')} rows={12} className={INPUT_CLS} />
+                <p className="text-text-muted text-[0.7rem] mt-1">
+                  Yours alone. Never sent to a player, revealed or not.
+                </p>
+              </FormField>
+            </div>
 
             {error && <p className="text-danger text-sm">{error}</p>}
 

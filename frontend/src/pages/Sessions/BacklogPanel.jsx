@@ -20,11 +20,12 @@
  * session's set would let card 12 here open card 12 there.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Plus } from 'lucide-react';
 
 import { Button, Modal, FormField } from '@/components/ui';
 import { useToast } from '@/hooks/useToast';
+import { flashEntry, ancestorIds } from '@/utils/flashEntry';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import { pendingsApi } from '@/api/pendings';
 import LinkingTextarea from '@/components/LinkingTextarea';
@@ -38,6 +39,8 @@ const INPUT = [
 
 export default function BacklogPanel({
   campaignId, session, locked, links, onLinkClick, targets, reloadKey, onMovedIn,
+  // A card to open on (Search's "Open in the module").
+  focusId = null,
 }) {
   const { toast } = useToast();
   const confirm = useConfirm();
@@ -64,6 +67,22 @@ export default function BacklogPanel({
 
   // `reloadKey` moves when a session card is sent here from the panel above.
   useEffect(() => { load(); }, [load, reloadKey]);
+
+  // Once, when the linked card has loaded: the shelf opened, its parents
+  // unfolded, the archive too if that is where it is, then marked.
+  const pendingFocus = useRef(focusId);
+  useEffect(() => {
+    const id = pendingFocus.current;
+    const item = id != null && items.find((i) => String(i.id) === String(id));
+    if (!item) return;
+    pendingFocus.current = null;
+    const above = ancestorIds(items, item.id);
+    const root = items.find((i) => String(i.id) === String(above[above.length - 1] ?? item.id));
+    setOpen(true);
+    if (root && (root.state === 'done' || root.state === 'skipped')) setShowSpent(true);
+    setOpenItems((prev) => { const next = new Set(prev); above.forEach((a) => next.add(a)); return next; });
+    flashEntry(`backlog:${item.id}`);
+  }, [items]);
 
   const tree = nest(items);
   // Folded by the ROOT's state: a live card keeps its finished sub-cards
@@ -211,7 +230,7 @@ export default function BacklogPanel({
               key={i.id} item={i} index={tree.indexOf(i)} links={links} onLinkClick={onLinkClick}
               actions={actions} isOpen={isOpen} onToggle={toggleItem}
               drag={drag} onDragStart={(it) => setDrag({ id: it.id })}
-              onDragEnd={() => setDrag(null)} onMove={moveItem}
+              onDragEnd={() => setDrag(null)} onMove={moveItem} entryKind="backlog"
             />
           ))}
           {drag && (
@@ -236,7 +255,7 @@ export default function BacklogPanel({
                   key={i.id} item={i} index={tree.indexOf(i)} links={links} onLinkClick={onLinkClick}
                   actions={actions} isOpen={isOpen} onToggle={toggleItem}
                   drag={drag} onDragStart={(it) => setDrag({ id: it.id })}
-                  onDragEnd={() => setDrag(null)} onMove={moveItem}
+                  onDragEnd={() => setDrag(null)} onMove={moveItem} entryKind="backlog"
                 />
               ))}
             </div>

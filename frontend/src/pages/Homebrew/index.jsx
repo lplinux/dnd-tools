@@ -23,6 +23,7 @@ import SpellCard from '@/components/SpellCard';
 import StatsSheetFrame from '@/components/StatsSheetFrame';
 import SrdCombobox from '@/components/SrdCombobox';
 import { useToast } from '@/hooks/useToast';
+import { useArrival } from '@/hooks/useArrival';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import { homebrewApi } from '@/api/homebrew';
 import { campaignsApi } from '@/api/campaigns';
@@ -318,6 +319,12 @@ export default function Homebrew() {
   const [rosters, setRosters] = useState({});
   const [loading, setLoading] = useState(true);
   const [selectedId, setSelectedId] = useState(null);
+  // Search's "Open in the module": ?kind=spell&entry=42 opens that entry.
+  useArrival(true, ({ kind: k, entry }) => {
+    if (!KINDS.some((x) => x.id === k) || !entry) return;
+    setKind(k);
+    setSelectedId(Number(entry));
+  });
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [form, setForm] = useState(null);

@@ -28,6 +28,7 @@ import TagInput from '@/pages/NpcSheet/TagInput';
 import { splitList, joinList, removeOne } from '@/data/listValue';
 import { useSrdNames } from '@/hooks/useSrdNames';
 import { useItemCards, rowToForm } from '@/hooks/useItemCards';
+import { useArrival } from '@/hooks/useArrival';
 import { saveBlob, slugify } from '@/api/downloadBundle';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import { getMagicItem, loadEntries } from '@/api/srd';
@@ -120,6 +121,15 @@ export default function ItemCards({ embedded = false }) {
     save, saveNew, remove, clearAll, exportAll, exportBundle, importBundle,
   } = useItemCards();
   const [saving, setSaving] = useState(false);
+
+  // Search's "Open in the module": ?card=42 loads that card into the editor,
+  // once the library is in.
+  useArrival(cards.length > 0, ({ card }) => {
+    const row = cards.find((c) => String(c.id) === String(card));
+    if (!row) return;
+    handleLoad(row);
+    window.scrollTo({ top: 0 });
+  });
 
   // ── Library filtering ──
   // Client-side: the whole library arrives in one unpaginated request, so

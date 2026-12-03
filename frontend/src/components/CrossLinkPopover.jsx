@@ -43,6 +43,9 @@ import { campaignsApi } from '@/api/campaigns';
  * only ever renders for a DM — `life_state` is withheld from players.
  */
 const ICON = { npc: '🧟', location: '📍', spell: '✨', creature: '🐉' };
+// The far end of an NPC's relationship: a party member, another NPC, or a
+// character's relative from the Char Tree.
+const OTHER_ICON = { player: '🙂', npc: '🧟', relationship: '👪' };
 const HOMEBREW = new Set(['spell', 'creature']);
 
 const LIFE = {
@@ -63,15 +66,20 @@ export default function CrossLinkPopover({ target, at, campaignId, mapPath, onMa
   const [rels, setRels] = useState(null);
 
   // Measured, not assumed: the box is as tall as the description is long.
+  // A new card starts off-screen until it has been measured…
+  useLayoutEffect(() => { setPos(null); }, [target, at]);
+  // …and is measured AGAIN when the relationships or the pin image arrive.
+  // Measuring only on open placed the card for its empty height: opened from
+  // a row low on the screen it sat flush with the bottom edge, and the
+  // Relationships block that loaded a moment later grew below it, unseen.
   useLayoutEffect(() => {
-    setPos(null);
     if (!target || !ref.current) return;
     const { width, height } = ref.current.getBoundingClientRect();
     setPos(placeCard({
       x: at?.x ?? 0, y: at?.y ?? 0, width, height,
       vw: window.innerWidth, vh: window.innerHeight,
     }));
-  }, [target, at]);
+  }, [target, at, rels, image]);
 
   /**
    * The pin image is fetched only now. It is a base64 column, so it is kept
@@ -134,7 +142,10 @@ export default function CrossLinkPopover({ target, at, campaignId, mapPath, onMa
         /* A CARD, not a tooltip. It was 288px of 12px text, which is the
            wrong shape for a description somebody wants to read — and for a
            player it is the only view of an NPC there is. */
-        className="fixed z-[60] w-[30rem] max-w-[calc(100vw-2rem)] bg-surface2 border
+        /* Never taller than the screen: a long one scrolls inside rather
+           than running off the bottom edge where nothing can reach it. */
+        className="fixed z-[60] w-[30rem] max-w-[calc(100vw-2rem)] max-h-[calc(100vh-1.75rem)]
+                   overflow-y-auto bg-surface2 border
                    border-[var(--gold-dim)] rounded-sm shadow-xl p-4 flex flex-col gap-2.5"
         style={pos
           ? { left: pos.left, top: pos.top }
@@ -233,7 +244,7 @@ export default function CrossLinkPopover({ target, at, campaignId, mapPath, onMa
               {rels.map((r) => (
                 <li key={r.id} className="text-[0.78rem] leading-snug">
                   <span className="text-text-muted">{r.outgoing ? '→' : '←'}</span>{' '}
-                  <span aria-hidden="true">{r.other_type === 'player' ? '🙂' : '🧟'}</span>{' '}
+                  <span aria-hidden="true">{OTHER_ICON[r.other_type] ?? '🧟'}</span>{' '}
                   <span className="text-text">{r.other_name}</span>
                   {r.label && <span className="text-text-dim"> · {r.label}</span>}
                   {/* DM only: the field is simply absent for a player, so

@@ -29,6 +29,17 @@ const FALLBACK = {
 };
 const pidKey = (ev) => (ev.playerIds || []).slice().sort().join(',');
 
+/** A description as plain prose for the hover box: Markdown marks removed. */
+function previewText(md) {
+  return String(md)
+    .replace(/\[\[([^\]|]+)(\|[^\]]*)?\]\]/g, '$1')   // [[Name]] / [[Name|label]]
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')            // [text](url)
+    .replace(/^\s{0,3}(#{1,6}\s+|[-*+]\s+|>\s?|\d+\.\s+)/gm, '')
+    .replace(/(\*\*|__|\*|_|~~|`)/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 const TimelineCanvas = forwardRef(function TimelineCanvas({ tl, onEventClick, readOnly = false }, ref) {
   // Drives three touch adjustments: a wider drag threshold (fingers wobble),
   // tap-to-open tooltips (there is no hover), and keeping the tooltip anchored
@@ -243,7 +254,8 @@ const TimelineCanvas = forwardRef(function TimelineCanvas({ tl, onEventClick, re
       setHover({ ev, x: e?.clientX ?? 0, y: e?.clientY ?? 0 });
       return;
     }
-    if (readOnly) return;
+    // Read-only is about dragging and editing, not reading: the click opens
+    // the event either way, and the caller decides whether it can be edited.
     onEventClick?.(ev.id);
   }
 
@@ -572,7 +584,7 @@ const TimelineCanvas = forwardRef(function TimelineCanvas({ tl, onEventClick, re
             display: 'block',
             position: 'fixed',
             left: Math.min(hover.x + 14, window.innerWidth - 260),
-            top: Math.min(hover.y - 10, window.innerHeight - 120),
+            top: Math.max(8, Math.min(hover.y - 10, window.innerHeight - 240)),
             zIndex: 600,
             pointerEvents: 'none',
           }}
@@ -581,7 +593,18 @@ const TimelineCanvas = forwardRef(function TimelineCanvas({ tl, onEventClick, re
           <div className="tl">📍 {hover.ev.location}</div>
           <div className="tl">📅 {formatDate(hover.ev.year, hover.ev.dayOfYear, calType)}{hover.ev.durationDays > 1 ? ` → +${formatDuration(hover.ev.durationDays)}` : ''}</div>
           <div className="tl">👤 {getPlayers(hover.ev).length ? getPlayers(hover.ev).map((p, i) => <span key={p.id} style={{ color: p.color }}>{i ? ', ' : ''}{p.name}</span>) : <span style={{ color: 'var(--text-muted)' }}>—</span>}</div>
-          {hover.ev.description?.trim() && <div className="td">{hover.ev.description}</div>}
+          {/* A preview, not the text: six lines at most, Markdown marks taken
+              out. The whole description is one click away, and a long one
+              used to run the box off the bottom of the screen. */}
+          {hover.ev.description?.trim() && (() => {
+            const text = previewText(hover.ev.description);
+            return (
+              <>
+                <div className="td td-clamp">{text}</div>
+                {text.length > 240 && <div className="td-more">Click to read it all</div>}
+              </>
+            );
+          })()}
         </div>
       )}
     </div>
