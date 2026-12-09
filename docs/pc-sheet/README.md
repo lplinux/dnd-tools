@@ -26,10 +26,12 @@ The sheet loads immediately. All changes are saved per-section with the **💾 S
 |---|---|
 | Character Name | The character's full name |
 | Portrait | Upload an image file (JPEG/PNG/GIF/WebP, max 500 KB) or enter a URL |
-| Story | Free-text backstory |
+| Story | Free-text backstory (Markdown; shown rendered, click to edit) |
 | Traits | Personality traits |
 | Flaws | Character flaws |
 | Goals | Goals and motivations |
+
+Story, Traits, Flaws and Goals all take Markdown: they show rendered, a click opens the text to edit, and they print rendered.
 
 **Portrait upload** stores the image as base64 in the database. Once uploaded, the URL field is ignored.
 
@@ -296,14 +298,18 @@ design.
 
 ### 📜 DM Notes
 
-Notes the DM keeps against a character, each with a visibility toggle:
+Notes the DM keeps against a character, each with a visibility toggle. Markdown works, and so do
+`[[Name]]` links (type `[[` to pick a place or NPC); a hidden NPC or place stays plain text for the
+player until revealed.
 
 | State | Player sees it |
 |---|---|
 | 👁 Visible | Yes |
 | 🙈 Hidden | No |
 
-**The DM** always has this tab, and can add notes, toggle each one's visibility, and delete them.
+**The DM** always has this tab, and can add notes, edit them (**Edit** opens the text in a larger box,
+with the same `[[` suggestions), toggle each one's visibility, and delete them. Editing keeps the
+note's visibility and its place in the list.
 
 **A player** sees the tab only once the DM has shared at least one note, and then sees just the
 shared ones, read-only — no compose box, no toggle, no delete. The API never sends a player a
@@ -619,7 +625,7 @@ reading — so they will not clear anything.
 | `DELETE` | `/api/pc/:playerId/relationships/:rid` | auth | Delete a relationship |
 | `GET` | `/api/pc/:playerId/dm-notes` | auth | List DM notes (visibility-filtered for players) |
 | `POST` | `/api/pc/:playerId/dm-notes` | dm | Add a DM note |
-| `PUT` | `/api/pc/:playerId/dm-notes/:nid` | dm | Toggle visibility or edit |
+| `PUT` | `/api/pc/:playerId/dm-notes/:nid` | dm | Edit the text, toggle visibility, or both; a field left out is kept, and empty text is refused |
 | `DELETE` | `/api/pc/:playerId/dm-notes/:nid` | dm | Delete a DM note |
 | `GET` | `/api/pc/:playerId/inventory` | auth | List the inventory; card-linked rows carry the card's fields inline as `card_*` |
 | `POST` | `/api/pc/:playerId/inventory` | auth | Add a free-text row. Never creates a card-linked one |

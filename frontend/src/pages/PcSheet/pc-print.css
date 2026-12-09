@@ -129,8 +129,9 @@
     break-after: avoid;
   }
 
-  /* Author's line breaks are meaningful; the text is plain, so it flows and
-     paginates naturally instead of scrolling inside a box. */
+  /* The text is rendered Markdown (the renderer turns line breaks into <br>,
+     so pre-wrap adds none of its own); it flows and paginates naturally
+     instead of scrolling inside a box. */
   .pc-print-text { white-space: pre-wrap; orphans: 3; widows: 3; }
 
   .pc-print-list { margin: 0; padding-left: 18px; }

@@ -23,6 +23,7 @@ import { Spinner } from '@/components/ui';
 import CrossLinkPopover from '@/components/CrossLinkPopover';
 import { campaignsApi } from '@/api/campaigns';
 import { useToast } from '@/hooks/useToast';
+import { useCrossLinks } from '@/hooks/useCrossLinks';
 
 /** When it was shared. The date alone — the hour is never the question. */
 function sharedOn(iso) {
@@ -130,6 +131,12 @@ export default function CampaignLinksTab({ campaignId }) {
   const [loading, setLoading] = useState(false);
   // The card opened by clicking a person or a place.
   const [card, setCard] = useState(null);   // { target, at } | null
+  // A `[[Name]]` inside a card's own text opens that card in its place.
+  const { index: linkIndex, targetFor } = useCrossLinks(campaignId);
+  const openLink = useCallback(({ kind, id }, e) => {
+    const hit = targetFor({ kind, id });
+    if (hit) setCard({ target: hit, at: { x: e.clientX, y: e.clientY } });
+  }, [targetFor]);
 
   const load = useCallback(async () => {
     if (!campaignId) { setLinks(null); return; }
@@ -253,6 +260,8 @@ export default function CampaignLinksTab({ campaignId }) {
         target={card?.target ?? null}
         at={card?.at}
         campaignId={campaignId}
+        links={linkIndex}
+        onLinkClick={openLink}
         onClose={() => setCard(null)}
       />
     </div>

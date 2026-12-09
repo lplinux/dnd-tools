@@ -2763,18 +2763,10 @@ app.get('/api/diary-public/:token', async (req, res) => {
     // the campaign and works again if they restore it.
     if (!campR.rows.length) return res.status(404).json({ error: 'Not found' });
 
-    /*
-     * A published entry can still name a place the party has not found or a
-     * person they have not met, and blanking the link would leave the name
-     * in the prose. Same rule as the journal, and the same helper, so the
-     * two cannot drift apart.
-     *
-     * Applied to EVERYONE here, the DM included, which keeps this route
-     * session-blind: what the link shows is what the table sees, and a DM
-     * opening their own share link is previewing exactly that. The DM reads
-     * the unabridged diary in the Diary module.
-     */
-    const entries = await withholdHiddenEntries(campaignId, entriesR.rows);
+    // Every published entry, including one that names a hidden NPC or place:
+    // public is public. This page resolves no `[[links]]`, so such a name is
+    // plain text — no link, no card.
+    const entries = entriesR.rows;
 
     // Session-blind on purpose: unlike the public journey map this never tailors
     // its output to a logged-in cookie, so "did we leak?" stays reproducible
@@ -3239,25 +3231,46 @@ app.get('/api/pc/:playerId/relationships', requireAuth, async (req, res) => {
     if (charResult.rows.length === 0) return res.json({ relationships: [], cross_connections: [] });
     const charId = charResult.rows[0].id;
     const isDM = req.session.role === 'dm' || req.session.role === 'admin';
-    // The NPC a relationship is linked to rides along as `npc_name`. For a
-    // player the link exists only when that NPC is public: "your uncle is in
-    // this campaign" is itself the spoiler, so a hidden NPC's id is not
-    // blanked but the whole link is withheld. `backstory_only` is the DM's
-    // review bookkeeping and never reaches a player.
+    /*
+     * What a player sees of a relationship linked to a campaign NPC — three
+     * separate switches, each revealing one thing:
+     *
+     *   the LINK (`npc_link_revealed`) reveals the connection: that this
+     *     relationship IS a campaign NPC. Until then the player sees what
+     *     they wrote, unmarked — or, for a relationship the DM keeps, nothing.
+     *   the NPC (`is_public`) reveals WHO: the NPC's name rides along as
+     *     `npc_name` only once the NPC itself is revealed. A revealed link to
+     *     a hidden NPC says "a campaign NPC" (`is_npc`) and no more.
+     *   DM ONLY on a linked relationship means the DM's to edit: once its link
+     *     is revealed the player reads it, but cannot change or delete it
+     *     (`read_only`; the edit and delete routes refuse it too). An unlinked
+     *     DM-only relationship stays hidden, as before.
+     *
+     * `backstory_only` and the link flag are the DM's and never reach a player.
+     */
     const result = await pool.query(
       `SELECT pr.*, n.name AS npc_name, n.is_public AS npc_is_public
          FROM pc_relationships pr
          LEFT JOIN campaign_npcs n ON n.id = pr.npc_id
-        WHERE pr.character_id = $1 ${isDM ? '' : 'AND pr.is_dm_only = false'}
+        WHERE pr.character_id = $1
+          ${isDM ? '' : 'AND (pr.is_dm_only = false OR (pr.npc_id IS NOT NULL AND pr.npc_link_revealed))'}
         ORDER BY pr.created_at ASC`,
       [charId],
     );
     if (!isDM) {
+      const shown = new Set(result.rows.map((r) => r.id));
       result.rows = result.rows.map((r) => {
         const out = { ...r };
+        const linked = out.npc_id != null && out.npc_link_revealed === true;
+        out.is_npc = linked;
+        if (!linked || !out.npc_is_public) { out.npc_id = null; out.npc_name = null; }
+        out.read_only = out.is_dm_only === true || out.created_by_role === 'dm';
+        // A relationship hung under one the player cannot see stands alone:
+        // a dangling parent id would name a row they were not sent.
+        if (out.parent_id != null && !shown.has(out.parent_id)) out.parent_id = null;
         delete out.backstory_only;
-        if (!out.npc_is_public) { out.npc_id = null; out.npc_name = null; }
         delete out.npc_is_public;
+        delete out.npc_link_revealed;
         return out;
       });
     }
@@ -3279,7 +3292,10 @@ app.get('/api/pc/:playerId/relationships', requireAuth, async (req, res) => {
            npc_from.name AS from_npc_name,
            npc_to.name AS to_npc_name,
            npc_from.is_public AS from_npc_public, npc_to.is_public AS to_npc_public,
-           pr_from.is_dm_only AS from_rel_dm_only, pr_to.is_dm_only AS to_rel_dm_only
+           -- "DM only" here means "not on this player's sheet": a DM-only
+           -- relationship whose link is revealed IS on it, read-only.
+           (pr_from.is_dm_only AND NOT (pr_from.npc_id IS NOT NULL AND pr_from.npc_link_revealed)) AS from_rel_dm_only,
+           (pr_to.is_dm_only AND NOT (pr_to.npc_id IS NOT NULL AND pr_to.npc_link_revealed)) AS to_rel_dm_only
          FROM character_relationships cr
          LEFT JOIN pc_relationships pr_from ON cr.from_entity_type = 'relationship' AND cr.from_entity_id = pr_from.id
          LEFT JOIN pc_characters pcc_from ON pr_from.character_id = pcc_from.id
@@ -3346,7 +3362,10 @@ app.post('/api/pc/:playerId/relationships', requireAuth, async (req, res) => {
     const created_by_role = req.session.role === 'dm' || req.session.role === 'admin' ? 'dm' : 'player';
     const result = await pool.query(
       'INSERT INTO pc_relationships (character_id, name, relation_type, link, is_family, is_dm_only, created_by_role, parent_id, status_label) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *',
-      [charId, name, relation_type, link, is_family || false, is_dm_only || false, created_by_role, parent_id || null, status_label || null]
+      // DM only is the DM's to set: a player's own relationship is never hidden
+      // from them, nor locked against them.
+      [charId, name, relation_type, link, is_family || false, created_by_role === 'dm' ? !!is_dm_only : false,
+        created_by_role, parent_id || null, status_label || null]
     );
     res.json(result.rows[0]);
   } catch (error) { res.status(500).json({ error: error.message }); }
@@ -3361,9 +3380,11 @@ app.delete('/api/pc/:playerId/relationships/:relId', requireAuth, async (req, re
     }
     const isDM = req.session.role === 'dm' || req.session.role === 'admin';
     if (!isDM) {
-      const rel = await pool.query('SELECT created_by_role FROM pc_relationships WHERE id = $1', [relId]);
-      if (rel.rows.length && rel.rows[0].created_by_role === 'dm') {
-        return res.status(403).json({ error: 'This relationship was created by the DM and cannot be deleted.' });
+      // DM-created, or DM only — a DM-only relationship a player can see is
+      // one whose NPC link the DM revealed, and it is theirs to read only.
+      const rel = await pool.query('SELECT created_by_role, is_dm_only FROM pc_relationships WHERE id = $1', [relId]);
+      if (rel.rows.length && (rel.rows[0].created_by_role === 'dm' || rel.rows[0].is_dm_only)) {
+        return res.status(403).json({ error: 'This relationship is kept by the DM and cannot be deleted.' });
       }
     }
     // Scoped to the named player's character: relId alone addressed any row in
@@ -3417,10 +3438,11 @@ app.patch('/api/pc/:playerId/relationships/:relId', requireAuth, async (req, res
     }
     const isDM = req.session.role === 'dm' || req.session.role === 'admin';
     if (!isDM) {
-      // Players cannot edit DM-created relationships
-      const rel = await pool.query('SELECT created_by_role FROM pc_relationships WHERE id = $1', [relId]);
-      if (rel.rows.length && rel.rows[0].created_by_role === 'dm') {
-        return res.status(403).json({ error: 'This relationship was created by the DM and cannot be edited.' });
+      // Players cannot edit DM-created or DM-only relationships (the latter
+      // reach a player read-only, once their NPC link is revealed).
+      const rel = await pool.query('SELECT created_by_role, is_dm_only FROM pc_relationships WHERE id = $1', [relId]);
+      if (rel.rows.length && (rel.rows[0].created_by_role === 'dm' || rel.rows[0].is_dm_only)) {
+        return res.status(403).json({ error: 'This relationship is kept by the DM and cannot be edited.' });
       }
     }
     const keys = Object.keys(updates);
@@ -3481,10 +3503,13 @@ app.post('/api/pc/:playerId/dm-notes', requireRole(['dm']), async (req, res) => 
   } catch (error) { res.status(500).json({ error: error.message }); }
 });
 
-// Toggle DM note visibility
+// Edit a DM note: its text, its visibility, or both. Either may be left out
+// and is then kept — an edit of the text alone must not reset who can see it.
 app.put('/api/pc/:playerId/dm-notes/:noteId', requireRole(['dm']), async (req, res) => {
   const { noteId } = req.params;
   const { dm_visible, content } = req.body;
+  if (content !== undefined && (typeof content !== 'string' || !content.trim()))
+    return res.status(400).json({ error: 'A note cannot be empty — delete it instead.' });
   try {
     if (!await canAccessPC(req.session.userId, req.session.role, req.params.playerId))
       return res.status(403).json({ error: 'Access denied' });
@@ -3492,10 +3517,10 @@ app.put('/api/pc/:playerId/dm-notes/:noteId', requireRole(['dm']), async (req, r
     // DM authorised for player A could edit a note belonging to player B simply
     // by passing B's noteId under A's playerId.
     const result = await pool.query(
-      `UPDATE pc_dm_notes SET dm_visible=$1, content=COALESCE($2, content)
+      `UPDATE pc_dm_notes SET dm_visible=COALESCE($1, dm_visible), content=COALESCE($2, content)
         WHERE id=$3 AND character_id = (SELECT id FROM pc_characters WHERE player_id = $4)
         RETURNING *`,
-      [dm_visible, content, noteId, req.params.playerId]
+      [typeof dm_visible === 'boolean' ? dm_visible : null, content ?? null, noteId, req.params.playerId]
     );
     if (!result.rows.length) return res.status(404).json({ error: 'Note not found' });
     res.json(result.rows[0]);
@@ -4725,7 +4750,7 @@ app.get('/api/campaigns/:campaignId/locations', requireRole(['dm', 'player']), a
       return res.status(403).json({ error: 'Access denied' });
     const isDM = req.session.role === 'dm' || req.session.role === 'admin';
     /*
-     * The DM also gets "which map is this place on", for the globe beside
+     * The DM also gets "which map is this place on", for the map icon beside
      * its name. Three ways a location can have one, in preference order:
      *
      *   1. a map scoped TO it      — the city's own map
@@ -4954,108 +4979,15 @@ const journalDay = (v) => {
 };
 
 /*
- * ── Withholding a journal entry that names something hidden ────────────────
+ * ── An entry that names something hidden ────────────────────────────────────
  *
- * An entry can mention a place the party has not found or a person they have
- * not met, via a `[[cross-link]]`. Blanking the LINK is not enough: the name
- * is still sitting in the prose, and the sentence around it is usually the
- * spoiler. So an entry that references anything hidden is withheld whole
- * until every thing it names is visible, and reappears on its own the moment
- * the DM reveals the last of them.
- *
- * This is the one withholding rule in the app that cannot be a SQL predicate
- * — it needs the body parsed — so it happens in the route instead. The
- * principle is unchanged: the row never leaves the server.
- *
- * These three mirror frontend/src/data/crossLinks.js. They have to agree
- * about what counts as a link, or the server would withhold entries the
- * client would not have linked, or worse, miss one that it would.
+ * Shown, not withheld — in the journal and on the public diary alike. If a
+ * hidden NPC or place is named, it was mentioned in play, and the text is
+ * the table's. What stays hidden is the THING: a player's link index (and
+ * the public diary, which resolves no links at all) never holds a hidden NPC
+ * or place, so `[[Name]]` renders as plain text with no link and no card.
+ * The entry's own location tag is still blanked for players in SQL.
  */
-const LINK_KINDS = { location: 'location', loc: 'location', place: 'location', npc: 'npc' };
-
-/** `[[npc:Théa|her]]` → `{ kind: 'npc', name: 'Théa' }`. Mirrors parseToken. */
-function journalLinkToken(inner) {
-  const raw = String(inner ?? '');
-  const pipe = raw.indexOf('|');
-  const target = (pipe === -1 ? raw : raw.slice(0, pipe)).trim();
-  const colon = target.indexOf(':');
-  if (colon > 0) {
-    const kind = LINK_KINDS[target.slice(0, colon).trim().toLowerCase()];
-    // An unknown prefix is part of the name: "Act II: The Road" is a
-    // plausible thing to link to.
-    if (kind) return { kind, name: target.slice(colon + 1).trim() };
-  }
-  return { kind: null, name: target };
-}
-
-/**
- * Folded name → { kind, hidden } for everything a `[[link]]` can reach.
- *
- * Built from ALL rows, hidden ones included — resolving against only the
- * visible set would mean a hidden name simply failed to resolve, and the
- * entry would sail through.
- *
- * Locations are inserted first so a bare `[[Name]]` prefers a place, which is
- * what the client does; being faithful here avoids withholding an entry whose
- * link actually resolves to a visible location that happens to share a name
- * with a hidden NPC.
- */
-function journalLinkIndex(locations, npcs) {
-  const index = new Map();
-  const put = (kind, row) => {
-    const key = searchFold(row?.name).trim();
-    if (!key) return;
-    const entry = { kind, hidden: !row.is_public };
-    const typed = `${kind}:${key}`;
-    if (!index.has(typed)) index.set(typed, entry);
-    if (!index.has(key)) index.set(key, entry);
-  };
-  for (const l of locations) put('location', l);
-  for (const n of npcs) put('npc', n);
-  return index;
-}
-
-/** Does this entry name anything the viewer is not meant to know about? */
-function journalNamesSomethingHidden(entry, index, hiddenLocationIds) {
-  // The "where it happened" field counts as naming it. Tagging an entry with
-  // a secret place and not linking it would otherwise be a way around this.
-  if (entry.location_id != null && hiddenLocationIds.has(entry.location_id)) return true;
-
-  for (const m of String(entry.body ?? '').matchAll(/\[\[([^\]\n]+)\]\]/g)) {
-    const token = journalLinkToken(m[1]);
-    const key = searchFold(token.name).trim();
-    if (!key) continue;
-    const hit = index.get(token.kind ? `${token.kind}:${key}` : key);
-    // A name that resolves to nothing is ordinary prose, not a leak — the
-    // client renders it as plain text for everyone.
-    if (hit?.hidden) return true;
-  }
-  return false;
-}
-
-/**
- * Drop every entry that names something hidden, for one campaign.
- *
- * Shared by the journal and the public diary so the two cannot drift: a rule
- * that holds in one place and not the other is worse than no rule, because
- * the DM stops thinking about it.
- *
- * `locationIdOf` says where to find an entry's own location, because the two
- * callers hold it under different names — and the journal's player query has
- * already blanked it, so it has to be read from elsewhere there.
- */
-async function withholdHiddenEntries(campaignId, entries, locationIdOf = (e) => e.location_id) {
-  if (!entries.length) return entries;
-  const [locs, npcRows] = await Promise.all([
-    pool.query('SELECT id, name, is_public FROM campaign_locations WHERE campaign_id=$1', [campaignId]),
-    pool.query('SELECT id, name, is_public FROM campaign_npcs WHERE campaign_id=$1', [campaignId]),
-  ]);
-  const index = journalLinkIndex(locs.rows, npcRows.rows);
-  const hiddenLocationIds = new Set(locs.rows.filter((l) => !l.is_public).map((l) => l.id));
-  return entries.filter((e) => !journalNamesSomethingHidden(
-    { body: e.body, location_id: locationIdOf(e) }, index, hiddenLocationIds,
-  ));
-}
 
 /**
  * Validate a location the author claims to be writing about.
@@ -5613,17 +5545,14 @@ app.get('/api/campaigns/:campaignId/search/:kind/:id', requireRole(['dm', 'admin
         if (!r) break;
         link = `/pc-sheet?campaign=${C}&player=${Number(id)}&tab=character`;
         /*
-         * Per-SECTION format, not one for the whole card.
-         *
-         * Public and Private Information are the sheet's long prose fields
-         * and render as markdown on the sheet, in print and on the public
-         * share page. Story, Traits, Flaws and Goals are short plain-text
-         * boxes and stay plain. One `bodyFormat` for all six would have had
-         * to be wrong for one group or the other.
+         * Per-SECTION format, kept per section so a field can differ. Today all
+         * six are markdown: Public and Private Information everywhere they are
+         * read, and Story, Traits, Flaws and Goals since the Character tab and
+         * the print render them too.
          */
         r = { title: r.name || r.player_name, body: null, bodyFormat: 'text',
-          sections: [['Story', r.story, 'text'], ['Traits', r.traits, 'text'],
-            ['Flaws', r.flaws, 'text'], ['Goals', r.goals, 'text'],
+          sections: [['Story', r.story, 'markdown'], ['Traits', r.traits, 'markdown'],
+            ['Flaws', r.flaws, 'markdown'], ['Goals', r.goals, 'markdown'],
             ['Public info', r.public_info, 'markdown'],
             ['Private info', r.private_info, 'markdown']]
             .filter(([, v]) => v && String(v).trim())
@@ -5898,7 +5827,11 @@ app.get('/api/campaigns/:campaignId/links', requireAuth, async (req, res) => {
       // what is still hidden. Never private_info, for either.
       pool.query(
         `SELECT n.id, n.name, n.description, n.public_info, n.is_public,
-                CASE WHEN l.is_public OR $2 THEN l.name END AS location_name
+                CASE WHEN l.is_public OR $2 THEN l.name END AS location_name,
+                -- What a place's "Here" list is built from. Without it every
+                -- place showed nobody. Gated like the name: a player never
+                -- learns the id of a place they cannot see.
+                CASE WHEN l.is_public OR $2 THEN n.current_location_id END AS current_location_id
            FROM campaign_npcs n
            LEFT JOIN campaign_locations l ON l.id = n.current_location_id
           WHERE n.campaign_id = $1 ${isDM ? '' : 'AND n.is_public = true'}
@@ -5979,28 +5912,7 @@ app.get('/api/campaigns/:campaignId/journal', requireAuth, async (req, res) => {
       isDM ? [campaignId] : [campaignId, seats],
     );
 
-    let rows = r.rows;
-    if (!isDM) {
-      /*
-       * Withhold any entry that names something this player is not meant to
-       * know about — see journalNamesSomethingHidden. Two queries rather
-       * than a join, because the index is built once for the whole list and
-       * a join would repeat every location on every row.
-       *
-       * The SQL above already blanks a hidden location's name and id; this
-       * goes further and removes the entry, because the prose around the
-       * name is usually the spoiler.
-       */
-      // `j.location_id` is already nulled for a player by the SELECT above,
-      // so the real one has to be read separately — testing the blanked
-      // value would never match and the tag would be a way around the rule.
-      const rawLoc = new Map(
-        (await pool.query(
-          'SELECT id, location_id FROM campaign_journal_entries WHERE campaign_id=$1', [campaignId],
-        )).rows.map((x) => [x.id, x.location_id]),
-      );
-      rows = await withholdHiddenEntries(campaignId, rows, (e) => rawLoc.get(e.id));
-    }
+    const rows = r.rows;
 
     res.json(rows.map((e) => ({ ...e, mine: e.created_by === req.session.userId })));
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -9220,9 +9132,9 @@ app.get('/api/campaigns/:campaignId/backstory-people', requireRole(['dm', 'admin
       return res.status(403).json({ error: 'Access denied' });
     const r = await pool.query(
       `SELECT pr.id, pr.name, pr.relation_type, pr.status_label, pr.is_family, pr.is_dm_only,
-              pr.npc_id, pr.backstory_only,
+              pr.npc_id, pr.backstory_only, pr.npc_link_revealed,
               cp.id AS player_id, cp.player_name, pcc.name AS char_name,
-              n.name AS npc_name,
+              n.name AS npc_name, n.is_public AS npc_is_public,
               sug.id AS suggested_npc_id, sug.name AS suggested_npc_name
          FROM pc_relationships pr
          JOIN pc_characters pcc ON pcc.id = pr.character_id
@@ -9254,9 +9166,12 @@ async function relationshipInCampaign(campaignId, relId) {
 }
 
 /**
- * Link / unlink / keep as backstory. Body: `{ npc_id }` (an id or null)
- * and/or `{ backstory_only }`. Linking clears "kept as backstory" — a person
- * cannot be both. The NPC must be in THIS campaign: otherwise a DM could
+ * Link / unlink / keep as backstory / reveal the link to the player.
+ * Body: `{ npc_id }` (an id or null), `{ backstory_only }`, and/or
+ * `{ npc_link_revealed }`. Linking clears "kept as backstory" — a person
+ * cannot be both. Linking or unlinking puts the link back to unrevealed
+ * (unless the same body says otherwise): a link to a different NPC is a new
+ * connection, and it is the DM's to reveal. The NPC must be in THIS campaign: otherwise a DM could
  * attach another campaign's NPC by id, and its name would surface here.
  */
 app.patch('/api/campaigns/:campaignId/backstory-people/:relId', requireRole(['dm', 'admin']), async (req, res) => {
@@ -9278,6 +9193,10 @@ app.patch('/api/campaigns/:campaignId/backstory-people/:relId', requireRole(['dm
       }
       vals.push(npcId); sets.push(`npc_id = $${vals.length}`);
       if (npcId) sets.push('backstory_only = false');
+      if (!('npc_link_revealed' in body)) sets.push('npc_link_revealed = false');
+    }
+    if ('npc_link_revealed' in body) {
+      vals.push(!!body.npc_link_revealed); sets.push(`npc_link_revealed = $${vals.length}`);
     }
     if ('backstory_only' in body) {
       vals.push(!!body.backstory_only); sets.push(`backstory_only = $${vals.length}`);
@@ -9287,7 +9206,7 @@ app.patch('/api/campaigns/:campaignId/backstory-people/:relId', requireRole(['dm
     vals.push(relId);
     const r = await pool.query(
       `UPDATE pc_relationships SET ${sets.join(', ')} WHERE id = $${vals.length}
-        RETURNING id, npc_id, backstory_only`,
+        RETURNING id, npc_id, backstory_only, npc_link_revealed`,
       vals,
     );
     res.json(r.rows[0]);
@@ -9338,7 +9257,8 @@ app.post('/api/campaigns/:campaignId/backstory-people/:relId/make-npc', requireR
       [campaignId, name, note],
     );
     await client.query(
-      'UPDATE pc_relationships SET npc_id = $1, backstory_only = false WHERE id = $2',
+      // A new link, so not revealed — the same as linking from the PATCH.
+      'UPDATE pc_relationships SET npc_id = $1, backstory_only = false, npc_link_revealed = false WHERE id = $2',
       [npc.rows[0].id, relId],
     );
     await client.query('COMMIT');
@@ -9597,18 +9517,20 @@ app.put('/api/journey-maps/:id/image', requireRole(['dm']), async (req, res) => 
 });
 
 // ── Placed locations ──
+// A placed pin as the DM editor sees it: its own row plus the campaign location's
+// type, image and visibility. location_is_public is NULL for a pin with no campaign
+// location, which the public map treats as visible — the editor does the same.
+const EDITOR_MAP_LOC_SELECT = `SELECT jml.*, cl.size_type, cl.parent_id, cl.image_data,
+         cl.is_public AS location_is_public, lm.name AS linked_map_name
+    FROM journey_map_locations jml
+    LEFT JOIN campaign_locations cl ON cl.id = jml.campaign_location_id
+    LEFT JOIN journey_maps lm ON lm.id = jml.linked_map_id`;
+
 app.get('/api/journey-maps/:id/locations', requireRole(['dm']), async (req, res) => {
   try {
     if (!await dmOwnsMap(req.params.id, req.session.userId))
       return res.status(403).json({ error: 'Access denied' });
-    const r = await pool.query(
-      `SELECT jml.*, cl.size_type, cl.parent_id, cl.image_data, lm.name AS linked_map_name
-       FROM journey_map_locations jml
-       LEFT JOIN campaign_locations cl ON cl.id = jml.campaign_location_id
-       LEFT JOIN journey_maps lm ON lm.id = jml.linked_map_id
-       WHERE jml.map_id=$1 ORDER BY jml.created_at ASC`,
-      [req.params.id]
-    );
+    const r = await pool.query(`${EDITOR_MAP_LOC_SELECT} WHERE jml.map_id=$1 ORDER BY jml.created_at ASC`, [req.params.id]);
     res.json(r.rows);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -9620,10 +9542,13 @@ app.post('/api/journey-maps/:id/locations', requireRole(['dm']), async (req, res
     if (!await dmOwnsMap(req.params.id, req.session.userId))
       return res.status(403).json({ error: 'Access denied' });
     const r = await pool.query(
-      'INSERT INTO journey_map_locations (map_id, campaign_location_id, name, x, y, polygon, linked_map_id, icon_scale) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',
+      'INSERT INTO journey_map_locations (map_id, campaign_location_id, name, x, y, polygon, linked_map_id, icon_scale) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',
       [req.params.id, campaign_location_id || null, name, x ?? 50, y ?? 50, polygon ? JSON.stringify(polygon) : null, linked_map_id || null, icon_scale ?? 1]
     );
-    res.json(r.rows[0]);
+    // Same shape as the list, so a pin just placed has its type, image and
+    // visibility at once instead of after the next reload.
+    const full = await pool.query(`${EDITOR_MAP_LOC_SELECT} WHERE jml.id=$1`, [r.rows[0].id]);
+    res.json(full.rows[0]);
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -10147,7 +10072,7 @@ app.get('/api/campaigns/:id/export', requireRole(['dm']), async (req, res) => {
         pool.query('SELECT name, picture_url, picture_data, story, traits, flaws, goals, public_info, private_info FROM pc_characters WHERE player_id=$1', [p.id]),
         pool.query('SELECT stats_json FROM pc_char_stats WHERE player_id=$1', [p.id]),
         pool.query('SELECT content, dm_visible FROM pc_dm_notes WHERE character_id=(SELECT id FROM pc_characters WHERE player_id=$1) ORDER BY created_at ASC', [p.id]),
-        pool.query('SELECT id, name, relation_type, link, is_family, is_dm_only, parent_id, npc_id, backstory_only FROM pc_relationships WHERE character_id=(SELECT id FROM pc_characters WHERE player_id=$1) ORDER BY created_at ASC', [p.id]),
+        pool.query('SELECT id, name, relation_type, link, is_family, is_dm_only, parent_id, npc_id, backstory_only, npc_link_revealed FROM pc_relationships WHERE character_id=(SELECT id FROM pc_characters WHERE player_id=$1) ORDER BY created_at ASC', [p.id]),
         // The player's private diary. Carried because the bundle is already a
         // DM-only artifact holding private_info and DM notes, and losing a
         // player's session write-ups on a restore is the worst data loss here.
@@ -10230,6 +10155,7 @@ app.get('/api/campaigns/:id/export', requireRole(['dm']), async (req, res) => {
           // and an id would point into this database, not the next one.
           npc_ref: r.npc_id ? (npcNameById[r.npc_id] || null) : null,
           backstory_only: !!r.backstory_only,
+          npc_link_revealed: !!r.npc_link_revealed,
         })),
         timelines: timelinesOut,
         diary: diaryRes.rows.map(e => ({
@@ -10467,7 +10393,8 @@ app.get('/api/campaigns/:id/export', requireRole(['dm']), async (req, res) => {
       // 11 added `pendings`, the campaign backlog; 12 `character_paths`;
       // 13 `visible_to_players` on every timeline and party event.
       // 14: each relationship's `npc_ref` / `backstory_only`, each NPC's `origin`.
-      version: 14,
+      // 15: each relationship's `npc_link_revealed`.
+      version: 15,
       exported_at: new Date().toISOString(),
       type: 'campaign',
       item_cards: cardsOut,
@@ -10542,6 +10469,22 @@ app.get('/api/campaigns/:id/export', requireRole(['dm']), async (req, res) => {
 app.get('/api/campaign-export-parts', requireRole(['dm', 'admin']), (req, res) => {
   res.json(CAMPAIGN_PARTS);
 });
+
+/**
+ * Whether an imported relationship's NPC link is revealed to its player.
+ *
+ * A version-15 file says so (`npc_link_revealed`). An older one predates the
+ * switch, and back then a player saw a link exactly when its NPC was public
+ * and the relationship not DM only — so that is what it gets, the same rule
+ * the migration backfilled with. Nothing an old file showed is hidden, and
+ * nothing it hid is shown.
+ */
+function linkRevealedFromBundle(rel, bundleNpcs) {
+  if (typeof rel?.npc_link_revealed === 'boolean') return rel.npc_link_revealed;
+  if (!rel?.npc_ref || rel.is_dm_only) return false;
+  const npc = (bundleNpcs || []).find((n) => typeof n === 'object' && n?.name === rel.npc_ref);
+  return npc?.is_public === true;
+}
 
 // Import a full campaign snapshot — creates everything fresh, resolves all refs to new DB IDs
 app.post('/api/campaigns/import', requireRole(['dm']), async (req, res) => {
@@ -10850,9 +10793,10 @@ app.post('/api/campaigns/import', requireRole(['dm']), async (req, res) => {
           const rRes = await client.query(
             // npc_ref resolves only against NPCs this import created
             // (npcIdByName), so a link can never reach another campaign.
-            'INSERT INTO pc_relationships (character_id, name, relation_type, link, is_family, is_dm_only, npc_id, backstory_only) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',
+            'INSERT INTO pc_relationships (character_id, name, relation_type, link, is_family, is_dm_only, npc_id, backstory_only, npc_link_revealed) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id',
             [charId, r.name, r.relation_type || null, r.link || null, r.is_family || false, r.is_dm_only || false,
-              (r.npc_ref && npcIdByName[r.npc_ref]) || null, r.backstory_only === true]
+              (r.npc_ref && npcIdByName[r.npc_ref]) || null, r.backstory_only === true,
+              linkRevealedFromBundle(r, npcs)]
           );
           localRelIdByRef[r._ref || r.name] = rRes.rows[0].id;
           relIdByRef[`${p.player_name}:${r._ref || r.name}`] = rRes.rows[0].id;
@@ -11859,7 +11803,7 @@ app.post('/api/pc/:playerId/import', requireRole(['dm']), async (req, res) => {
       // put them back on the same-named relationship below. A renamed
       // relationship loses its link; that is the honest outcome.
       const keptLinks = new Map((await client.query(
-        `SELECT name, npc_id, backstory_only FROM pc_relationships
+        `SELECT name, npc_id, backstory_only, npc_link_revealed FROM pc_relationships
           WHERE character_id = $1 AND (npc_id IS NOT NULL OR backstory_only)`,
         [charId],
       )).rows.map((r) => [String(r.name).trim().toLowerCase(), r]));
@@ -11884,12 +11828,12 @@ app.post('/api/pc/:playerId/import', requireRole(['dm']), async (req, res) => {
         const ins = await client.query(
           `INSERT INTO pc_relationships
              (character_id, name, relation_type, link, is_family, is_dm_only, created_by_role, status_label,
-              npc_id, backstory_only)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
+              npc_id, backstory_only, npc_link_revealed)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
           [charId, r.name, r.relation_type || null, r.link || null,
             r.is_family || false, r.is_dm_only || false,
             r.created_by_role || 'dm', r.status_label || null,
-            kept?.npc_id ?? null, kept?.backstory_only ?? false],
+            kept?.npc_id ?? null, kept?.backstory_only ?? false, kept?.npc_link_revealed ?? false],
         );
         relIdByRef[ref] = ins.rows[0].id;
       }
@@ -13429,9 +13373,8 @@ async function initializeDatabase() {
      * offering it. ON DELETE SET NULL: deleting the NPC unlinks the
      * relationship; it does not delete what the player wrote.
      *
-     * Nothing here is shown to a player beyond what the NPC's own visibility
-     * allows — see the relationships GET, which strips both columns for a
-     * player unless the NPC is public.
+     * Nothing here is shown to a player beyond what the link's and the NPC's
+     * own switches allow — see the relationships GET.
      */
     await pool.query(`
       ALTER TABLE pc_relationships ADD COLUMN IF NOT EXISTS npc_id
@@ -13440,6 +13383,36 @@ async function initializeDatabase() {
     await pool.query(`
       ALTER TABLE pc_relationships ADD COLUMN IF NOT EXISTS backstory_only BOOLEAN NOT NULL DEFAULT false;
     `);
+    /*
+     * The link reveals the CONNECTION — "this relationship is a campaign
+     * NPC" — on its own switch, apart from the NPC's (which reveals WHO).
+     * See the relationships GET for the three switches together.
+     *
+     * Default false: linking reveals nothing until the DM says so.
+     *
+     * Before this column a player saw a link exactly when the NPC was public
+     * and the relationship was not DM only, so the column is backfilled with
+     * that ONCE, when it is created — every player keeps seeing what they saw.
+     * Checked first, because ADD COLUMN IF NOT EXISTS cannot say whether it
+     * added anything, and a second backfill would undo the DM's choices.
+     */
+    const hadLinkRevealed = (await pool.query(
+      `SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'pc_relationships'
+          AND column_name = 'npc_link_revealed'`)).rows.length > 0;
+    await pool.query(`
+      ALTER TABLE pc_relationships ADD COLUMN IF NOT EXISTS npc_link_revealed BOOLEAN NOT NULL DEFAULT false;
+    `);
+    if (!hadLinkRevealed) {
+      await pool.query(`
+        UPDATE pc_relationships pr SET npc_link_revealed = true
+          FROM campaign_npcs n
+         WHERE n.id = pr.npc_id AND n.is_public = true AND pr.is_dm_only = false;
+      `);
+    }
+    // A development-only predecessor of the column above (the inverse flag,
+    // never released). Gone, so nothing reads it by mistake.
+    await pool.query('ALTER TABLE pc_relationships DROP COLUMN IF EXISTS npc_link_hidden;');
     /*
      * Where an NPC came from: the setting's own cast ('campaign'), or a
      * player's backstory ('backstory') promoted because they turned up in

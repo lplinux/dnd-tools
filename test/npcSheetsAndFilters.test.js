@@ -126,7 +126,7 @@ describe('granting an item from the library', () => {
 describe('the last big text boxes render markdown', () => {
   const cases = [
     // Through NoteBody, which folds a long note behind "Read more".
-    ['DM notes',          'frontend/src/pages/PcSheet/tabs/index.jsx',   /<Markdown className="text-\[12px\][^"]*">\{content\}<\/Markdown>[\s\S]*<NoteBody content=\{note\.content\} \/>/],
+    ['DM notes',          'frontend/src/pages/PcSheet/tabs/index.jsx',   /<Markdown links=\{links\} onLinkClick=\{onLinkClick\} className="text-\[12px\][^"]*">\{content\}<\/Markdown>[\s\S]*<NoteBody content=\{note\.content\} links=\{index\} onLinkClick=\{openLink\} \/>/],
     ['inventory notes',   'frontend/src/pages/PcSheet/tabs/InventoryTab.jsx', /<Markdown className="text-sm text-text-dim[^"]*">\{item\.notes\}<\/Markdown>/],
     ['timeline events',   'frontend/src/pages/Timeline/Modals.jsx',      /<Markdown>\{ev\.description\}<\/Markdown>/],
   ];
@@ -191,14 +191,14 @@ describe('the last big text boxes render markdown', () => {
 
   it('the search view formats each SECTION, not the whole card', () => {
     /*
-     * One bodyFormat for all six would have to be wrong for one group:
-     * the two Information fields are prose, the four short boxes are not.
+     * The format is per section. All six are markdown now: the four Character
+     * tab boxes render it on the tab and in print, so search must agree.
      */
     const ch = source.slice(source.indexOf("case 'character':"), source.indexOf("case 'dm-note':"));
     expect(ch).toMatch(/\['Public info', r\.public_info, 'markdown'\]/);
     expect(ch).toMatch(/\['Private info', r\.private_info, 'markdown'\]/);
-    for (const plain of ['Story', 'Traits', 'Flaws', 'Goals']) {
-      expect(ch, `${plain} should stay plain`).toMatch(new RegExp(`\\['${plain}', r\\.\\w+, 'text'\\]`));
+    for (const f of ['Story', 'Traits', 'Flaws', 'Goals']) {
+      expect(ch, `${f} should be markdown`).toMatch(new RegExp(`\\['${f}', r\\.\\w+, 'markdown'\\]`));
     }
     expect(ch).toMatch(/\.map\(\(\[label, value, format\]\) => \(\{ label, value: String\(value\), format \}\)\)/);
   });
@@ -212,10 +212,10 @@ describe('the last big text boxes render markdown', () => {
   });
 
   it('and the editors say markdown works, since nothing else would', () => {
-    // A plain textarea gives no hint, and these two have no read view in
-    // the app to discover it from.
+    // A plain textarea gives no hint, and Public / Private have no read view
+    // in the app to discover it from. (The Character tab's Story says it too.)
     const tabs = src('frontend/src/pages/PcSheet/tabs/index.jsx');
-    expect((tabs.match(/Markdown works here/g) ?? []).length).toBe(2);
+    expect((tabs.match(/Markdown works here/g) ?? []).length).toBe(3);
   });
 
   it('but a truncated list preview still does NOT', () => {
