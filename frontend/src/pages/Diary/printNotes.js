@@ -111,12 +111,31 @@ const STYLES = `
     border-left: 1pt solid #c8a060; font-style: italic; color: #4a4036;
     box-decoration-break: clone; -webkit-box-decoration-break: clone;
   }
-  /* renderMd emits bare <li> with no <ul> parent, and its Tailwind list-disc
-     class is inert here, so the marker has to be asked for explicitly. An <li>
-     is display: list-item whatever its parent, so this works unwrapped.
+  /* renderMd emits nested ul and ol lists whose Tailwind classes are inert here,
+     so the markers and indents are asked for again: disc, circle, square by
+     depth, numbers for ol (honouring its start attribute natively).
      (No backticks in this comment — the whole stylesheet is a template literal
      and one would end it.) */
-  .body li { margin: 0 0 1mm 5mm; list-style: disc outside; }
+  .body ul, .body ol { margin: 1mm 0 1mm 5mm; padding: 0; }
+  .body li > ul, .body li > ol { margin: 0.5mm 0 0.5mm 5mm; }
+  .body ul { list-style: disc outside; }
+  .body ul ul { list-style: circle outside; }
+  .body ul ul ul { list-style: square outside; }
+  .body ol { list-style: decimal outside; }
+  .body li { margin: 0 0 1mm 0; }
+  .body h4, .body h5, .body h6 {
+    font-size: 9pt; font-weight: 600; color: #8a6010; margin: 2mm 0 1mm;
+    break-after: avoid; page-break-after: avoid;
+  }
+  .body h6 { font-style: italic; font-weight: normal; }
+  .body del { color: #6a5a40; }
+  .body hr { border: 0; border-top: 0.5pt solid #b8a888; margin: 3mm 0; }
+  .body blockquote p { margin: 0 0 1mm; }
+  /* A fenced block from renderMd: a framed box that keeps its line breaks. */
+  .body pre {
+    white-space: pre-wrap; font: inherit; margin: 2mm 0; padding: 1.5mm 3mm;
+    border: 0.5pt solid #b8a888; background: #f6f0e2; break-inside: avoid;
+  }
   .body a { color: #1b1b1b; text-decoration: underline; }
   /* Tables from renderMd. Its Tailwind classes are inert here, so the grid,
      the header shading and the column alignment are all asked for again. The

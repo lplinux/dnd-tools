@@ -26,6 +26,121 @@ describe('renderMd — formatting', () => {
     expect(renderMd('1. x')).toContain('list-decimal');
   });
 
+  it('nests real lists by indentation — 2 spaces, 4 spaces or a tab', () => {
+    for (const ind of ['  ', '    ', '\t']) {
+      const out = renderMd(`- Gate\n${ind}- North road\n${ind}${ind}1. Toll\n${ind}${ind}2. Tower\n${ind}- South road\n- Keep`);
+      expect(out).toBe(
+        '<ul class="list-disc pl-6 my-2 text-text-dim"><li>Gate'
+        + '<ul class="list-[circle] pl-6 my-0.5 text-text-dim"><li>North road'
+        + '<ol class="list-decimal pl-6 my-0.5 text-text-dim"><li>Toll</li><li>Tower</li></ol>'
+        + '</li><li>South road</li></ul>'
+        + '</li><li>Keep</li></ul>');
+    }
+  });
+
+  it('a numbered list counts on its own, from the number typed', () => {
+    expect(renderMd('- a\n  1. b\n  2. c')).toContain('<ol class="list-decimal');
+    expect(renderMd('3. c\n4. d')).toMatch(/^<ol start="3" class="list-decimal/);
+    expect(renderMd('1. a')).not.toContain('start=');
+  });
+
+  it('a list is a block of its own, never inside a paragraph', () => {
+    const out = renderMd('Intro\n- a\n- b\nAfter');
+    expect(out).toBe('<p class="mb-2">Intro</p><ul class="list-disc pl-6 my-2 text-text-dim"><li>a</li><li>b</li></ul><p class="mb-2">After</p>');
+  });
+
+  it('blank lines between items keep one list', () => {
+    expect(renderMd('- a\n\n  - b\n\n- c').match(/<ul /g)).toHaveLength(2);
+    expect(renderMd('- a\n\n- c')).toBe('<ul class="list-disc pl-6 my-2 text-text-dim"><li>a</li><li>c</li></ul>');
+  });
+
+  it('an indented item with nothing above it is a top-level item, not literal text', () => {
+    expect(renderMd(' - x')).toBe('<ul class="list-disc pl-6 my-2 text-text-dim"><li>x</li></ul>');
+  });
+
+  it('deep nesting stops at the deepest level drawn', () => {
+    const out = renderMd('- a\n  - b\n    - c\n      - d\n        - e');
+    expect(out.match(/<ul /g)).toHaveLength(4);
+    expect(out).toContain('<li>d</li><li>e</li>');
+  });
+
+  it('inline formatting and escaping still apply inside items', () => {
+    expect(renderMd('- a\n  - **b**')).toContain('<li><strong class="text-text">b</strong></li>');
+    expect(renderMd('- <img src=x onerror=alert(1)>')).toContain('<li>&lt;img');
+  });
+
+  it('a fenced block is a framed box that keeps its lines and is shown as typed', () => {
+    const out = renderMd('Intro\n```\nYou enter a **hall**.\n- not a list\n\n| not | a table |\n```\nAfter');
+    expect(out).toMatch(/^<p class="mb-2">Intro<\/p><pre class="md-box [^"]*">You enter a \*\*hall\*\*\.\n- not a list\n\n\| not \| a table \|<\/pre><p class="mb-2">After<\/p>$/);
+  });
+
+  it('```one line``` alone on a line is a box too; inline `code` is unchanged', () => {
+    expect(renderMd('```My block```')).toMatch(/^<pre class="md-box [^"]*">My block<\/pre>$/);
+    expect(renderMd('a `b` c')).toContain('<code');
+  });
+
+  it('an unclosed fence runs to the end, and the box is escaped', () => {
+    expect(renderMd('```\n<script>x</script>')).toMatch(/<pre class="md-box [^"]*">&lt;script&gt;x&lt;\/script&gt;<\/pre>$/);
+  });
+
+  it('a single Enter is a line break inside a paragraph; a blank line a new paragraph', () => {
+    expect(renderMd('one\ntwo\n\nthree')).toBe('<p class="mb-2">one<br>two</p><p class="mb-2">three</p>');
+    expect(renderMd('one\ntwo', null, { breaks: false })).toBe('<p class="mb-2">one\ntwo</p>');
+    expect(renderMd('## H\ntext')).toMatch(/<\/h2><p class="mb-2">text<\/p>$/); // no break after a heading
+    expect(renderMd('a\n   \nb')).toBe('<p class="mb-2">a</p><p class="mb-2">b</p>'); // a line of spaces is blank
+  });
+
+  it('consecutive > lines are one quote, with markdown inside', () => {
+    const out = renderMd('> The door\n> is **locked**\n> - key\n> - lever\n\nafter');
+    expect(out.match(/<blockquote/g)).toHaveLength(1);
+    expect(out).toContain('The door<br>is <strong class="text-text">locked</strong></p><ul class="list-disc');
+    expect(out).toMatch(/<\/blockquote><p class="mb-2">after<\/p>$/);
+    expect(renderMd('> a\n> > b').match(/<blockquote/g)).toHaveLength(2);
+    expect(renderMd('>no space')).toContain('<blockquote');
+  });
+
+  it('---, *** and ___ on their own line are a rule; a table separator is not', () => {
+    for (const r of ['---', '***', '___', '- - -', '-----'])
+      expect(renderMd(`a\n${r}\nb`)).toBe('<p class="mb-2">a</p><hr class="border-0 border-t border-border2 my-4"><p class="mb-2">b</p>');
+    expect(renderMd('| a |\n|---|\n| b |')).toContain('<table');
+  });
+
+  it('~~strikethrough~~', () => {
+    expect(renderMd('the ~~old~~ new')).toBe('<p class="mb-2">the <del class="opacity-70">old</del> new</p>');
+    expect(renderMd('~~ x~~')).not.toContain('<del');
+  });
+
+  it('+ and * make bullets; _ and __ emphasise at word edges only', () => {
+    expect(renderMd('+ a\n* b')).toBe('<ul class="list-disc pl-6 my-2 text-text-dim"><li>a</li><li>b</li></ul>');
+    expect(renderMd('*italic* start')).toContain('<em>italic</em>');
+    expect(renderMd('_a_ and __b__')).toBe('<p class="mb-2"><em>a</em> and <strong class="text-text">b</strong></p>');
+    expect(renderMd('snake_case_name and a_b')).toBe('<p class="mb-2">snake_case_name and a_b</p>');
+  });
+
+  it('#### to ###### are headings; ####### is not', () => {
+    expect(renderMd('#### Four')).toMatch(/^<h4 [^>]*>Four<\/h4>$/);
+    expect(renderMd('###### Six')).toMatch(/^<h6 [^>]*>Six<\/h6>$/);
+    expect(renderMd('####### Seven')).not.toContain('<h');
+  });
+
+  it('a backslash shows the next character as typed', () => {
+    expect(renderMd('\\*not italic\\*')).toBe('<p class="mb-2">*not italic*</p>');
+    expect(renderMd('\\- not a list')).toBe('<p class="mb-2">- not a list</p>');
+    expect(renderMd('\\# not a heading')).toBe('<p class="mb-2"># not a heading</p>');
+    expect(renderMd('a \\\\ b')).toBe('<p class="mb-2">a \\ b</p>');
+    expect(renderMd('\\<b\\>')).toBe('<p class="mb-2">&lt;b&gt;</p>'); // put back escaped
+  });
+
+  it('inside `code` and ``` boxes nothing is special, backslashes included', () => {
+    expect(renderMd('`a_b_ *c* \\*`')).toContain('>a_b_ *c* \\*</code>');
+    expect(renderMd('```\n**x** \\* _y_\n```')).toContain('>**x** \\* _y_</pre>');
+  });
+
+  it('a restored quote cannot break out of a link href', () => {
+    const out = renderMd('[x](https://a.example/\\"onmouseover=alert(1))');
+    expect(out).not.toMatch(/href="[^"]*"onmouseover/);
+  });
+
   it('does not treat the inner asterisks of bold as italic', () => {
     const out = renderMd('**x**');
     expect(out).toContain('<strong');
