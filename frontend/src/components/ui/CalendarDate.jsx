@@ -59,9 +59,13 @@ export function absDayFromParts(parts, calType) {
 /**
  * `value` is { year, midx, day } or null for "no date". `onChange` receives
  * the same shape, or null when the date is cleared.
+ *
+ * `today` — the campaign's Today marker, as an absolute day. When given, a
+ * "Today" button sets the date to it in one click: most sessions start where
+ * the last one stopped.
  */
 export default function CalendarDate({
-  value, onChange, calType = 'harptos', label = 'Date', hint, clearable = true,
+  value, onChange, calType = 'harptos', label = 'Date', hint, clearable = true, today = null,
 }) {
   const months = useMemo(() => monthOptions(calType), [calType]);
   /*
@@ -124,6 +128,15 @@ export default function CalendarDate({
       </div>
       <div className="flex items-baseline gap-2 mt-1 flex-wrap">
         {hint && <p className="text-[0.65rem] text-text-muted flex-1">{hint}</p>}
+        {today != null && absDayFromParts(value, calType) !== today && (
+          <button
+            type="button" onClick={() => onChange(partsFromAbsDay(today, calType))}
+            title="Set it to the campaign's Today marker"
+            className="text-[0.7rem] font-display uppercase tracking-wider text-text-muted hover:text-gold"
+          >
+            Today
+          </button>
+        )}
         {clearable && value && (
           <button
             type="button" onClick={() => onChange(null)}

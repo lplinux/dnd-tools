@@ -1,20 +1,13 @@
 /**
  * test/journalVisibility.test.js
  *
- * A journal entry that names something hidden is withheld whole.
+ * A journal or public-diary entry that names something hidden is SHOWN.
  *
- * Blanking the LINK was never enough: the name stays in the prose and the
- * sentence around it is usually the spoiler. So an entry that references a
- * place the party has not found, or a person they have not met, does not
- * reach them at all — and comes back on its own when the last of those is
- * revealed.
- *
- * This is the one withholding rule in the app that cannot be a SQL
- * predicate, because it needs the body parsed. These tests exist because
- * that makes it the easiest one to get subtly wrong: resolve against the
- * visible rows only and every hidden name sails through.
- *
- * Also exercised live against a scratch Postgres — see the CHANGELOG.
+ * It used to be withheld whole until everything it named was revealed. The
+ * rule now: if a hidden NPC or place is named, it was mentioned in play, and
+ * the text belongs to the table. What stays hidden is the thing itself — its
+ * `[[Name]]` renders as plain text, with no link and no card, because a
+ * player's link index never holds it and the public diary resolves no links.
  */
 
 import { describe, it, expect } from 'vitest';
@@ -23,126 +16,49 @@ import { fileURLToPath } from 'url';
 import path from 'path';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const source = readFileSync(path.join(root, 'app.js'), 'utf8');
+const read = (p) => readFileSync(path.join(root, p), 'utf8');
+const source = read('app.js');
 
-const fn = (name) => {
-  const at = source.indexOf(`function ${name}(`);
-  expect(at, `${name} not found`).toBeGreaterThan(-1);
-  return source.slice(at, source.indexOf('\n}\n', at));
-};
-
-const journalRoute = (() => {
-  const at = source.indexOf("app.get('/api/campaigns/:campaignId/journal'");
-  expect(at).toBeGreaterThan(-1);
+const route = (head) => {
+  const at = source.indexOf(head);
+  expect(at, `${head} not found`).toBeGreaterThan(-1);
   return source.slice(at, source.indexOf('\n});', at));
-})();
+};
+const journalRoute = route("app.get('/api/campaigns/:campaignId/journal'");
+const diaryRoute = route("app.get('/api/diary-public/:token'");
 
-describe('the index it resolves against', () => {
-  const build = fn('journalLinkIndex');
-
-  it('is built from ALL rows, hidden ones included', () => {
-    // The whole mechanism depends on this. Filtering to visible rows first
-    // would mean a hidden name simply failed to resolve, and the entry would
-    // be published — the exact opposite of the intent, and it would look
-    // like it was working.
-    expect(build).not.toMatch(/is_public\s*(===|==)\s*true/);
-    expect(build).not.toMatch(/\.filter\(/);
-    expect(build).toMatch(/hidden: !row\.is_public/);
+describe('nothing is withheld for naming something hidden', () => {
+  it('the withholding helpers are gone', () => {
+    for (const name of ['withholdHiddenEntries', 'journalNamesSomethingHidden', 'journalLinkIndex', 'journalLinkToken'])
+      expect(source, name).not.toMatch(new RegExp(`function ${name}\\(`));
   });
 
-  it('folds names the way the client does', () => {
-    // `[[thea]]` has to find Théa, or the withholding is bypassed by typing
-    // the name without its accent.
-    expect(build).toMatch(/searchFold\(row\?\.name\)/);
+  it('the journal sends every entry the visibility SQL lets through', () => {
+    expect(journalRoute).toMatch(/const rows = r\.rows;/);
+    // Who may read an entry is still decided in SQL: DM-only unless shared with them.
+    expect(journalRoute).toMatch(/AND \(j\.dm_only = false OR j\.visible_to = ANY\(\$2::int\[\]\)\)/);
   });
 
-  it('lets a location win a bare [[Name]], as the client does', () => {
-    // Being faithful to the precedence avoids withholding an entry whose
-    // link actually resolves to a visible location that happens to share a
-    // name with a hidden NPC.
-    const locFirst = build.indexOf("put('location'");
-    const npcAfter = build.indexOf("put('npc'");
-    expect(locFirst).toBeGreaterThan(-1);
-    expect(npcAfter).toBeGreaterThan(locFirst);
+  it('the public diary sends every published entry, and drafts never', () => {
+    expect(diaryRoute).toMatch(/const entries = entriesR\.rows;/);
+    expect(diaryRoute).toMatch(/WHERE campaign_id=\$1 AND status='published'/);
   });
 });
 
-describe('what counts as naming something', () => {
-  const check = fn('journalNamesSomethingHidden');
-
-  it('a [[link]] in the body', () => {
-    expect(check).toMatch(/matchAll\(/);
-    expect(check).toMatch(/hit\?\.hidden/);
+describe('what stays hidden is the thing, not the sentence', () => {
+  it('a player\'s link index holds only revealed NPCs and places, so a hidden name is plain text', () => {
+    const targets = route("app.get('/api/campaigns/:campaignId/link-targets'");
+    expect((targets.match(/\$\{isDM \? '' : 'AND is_public = true'\}/g) ?? []).length).toBe(2);
   });
 
-  it('the entry\'s own location field, even with no link', () => {
-    // Tagging an entry with a secret place and not linking it would
-    // otherwise be a way straight around this.
-    expect(check).toMatch(/hiddenLocationIds\.has\(entry\.location_id\)/);
+  it('the public diary page resolves no links at all', () => {
+    const page = read('frontend/src/pages/DiaryPublic/index.jsx');
+    expect(page).toMatch(/<Markdown className="diary-read[^"]*">\{entry\.body\}<\/Markdown>/);
+    expect(page).not.toMatch(/links=/);
   });
 
-  it('but NOT a name that resolves to nothing', () => {
-    // Ordinary prose. The client renders an unresolved name as plain text
-    // for everyone, so withholding on it would hide entries for no reason.
-    expect(check).toMatch(/if \(!key\) continue;/);
-  });
-
-  it('and the typed form is honoured', () => {
-    expect(fn('journalLinkToken')).toMatch(/LINK_KINDS\[/);
-  });
-});
-
-describe('where it is applied', () => {
-  it('only for a player', () => {
-    expect(journalRoute).toMatch(/if \(!isDM\) \{/);
-    expect(journalRoute).toMatch(/journalNamesSomethingHidden/);
-  });
-
-  it('the DM still sees everything', () => {
-    // The filter sits inside the `!isDM` branch, so there is no path that
-    // hides an entry from the person who wrote it.
-    const guard = journalRoute.indexOf('if (!isDM) {');
-    const filter = journalRoute.indexOf('journalNamesSomethingHidden');
-    expect(guard).toBeLessThan(filter);
-  });
-
-  it('using the raw location id, not the one already blanked for players', () => {
-    // The SELECT nulls a hidden location's id for a player. Testing that
-    // nulled value would never match, so the check has to read the real one.
-    expect(journalRoute).toMatch(/rawLoc/);
-    expect(journalRoute).toMatch(/\(e\) => rawLoc\.get\(e\.id\)/);
-  });
-});
-
-describe('the diary follows the same rule', () => {
-  // A published diary entry can name a hidden place or an unmet NPC just as
-  // easily as a journal entry can, and the campaign diary reaches players
-  // only through the public share link.
-  const diary = (() => {
-    const at = source.indexOf("app.get('/api/diary-public/:token'");
-    expect(at).toBeGreaterThan(-1);
-    return source.slice(at, source.indexOf('\n});', at));
-  })();
-
-  it('filters the published entries before sending them', () => {
-    expect(diary).toMatch(/await withholdHiddenEntries\(campaignId, entriesR\.rows\)/);
-    // The filtered list is what goes out, not the raw one.
-    expect(diary).toMatch(/entries,\n\s*\}\);/);
-    expect(diary).not.toMatch(/entries: entriesR\.rows/);
-  });
-
-  it('shares ONE implementation with the journal', () => {
-    // Two copies of a withholding rule is worse than one: the DM stops
-    // being able to reason about it the moment they disagree.
-    const uses = [...source.matchAll(/await withholdHiddenEntries\(/g)];
-    expect(uses.length).toBe(2);
-    expect(source.match(/async function withholdHiddenEntries\(/g)).toHaveLength(1);
-  });
-
-  it('applies to everyone on that route, which keeps it session-blind', () => {
-    // The share link is the players' view; a DM opening it is previewing
-    // exactly what the table sees. They read the full diary in the module.
-    const call = diary.slice(diary.indexOf('withholdHiddenEntries'));
-    expect(call.slice(0, 120)).not.toMatch(/isDM/);
+  it('an entry tagged with a hidden location still hides the tag from a player', () => {
+    expect(journalRoute).toMatch(/CASE WHEN cl\.is_public THEN j\.location_id ELSE NULL END AS location_id/);
+    expect(journalRoute).toMatch(/CASE WHEN cl\.is_public THEN cl\.name ELSE NULL END/);
   });
 });

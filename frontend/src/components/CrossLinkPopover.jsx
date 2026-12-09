@@ -59,7 +59,12 @@ const LIFE = {
  * @param {string|null} mapPath           public map URL, when one is shared
  * @param {Function} [onMap]              open this location's map in the app
  */
-export default function CrossLinkPopover({ target, at, campaignId, mapPath, onMap, onClose }) {
+/**
+ * `links` / `onLinkClick` (optional): the reader's link index and the page's
+ * opener, so `[[Name]]` inside an NPC's or place's own text links onward and
+ * opens that card here instead. Without them those names are plain text.
+ */
+export default function CrossLinkPopover({ target, at, campaignId, mapPath, onMap, onClose, links = null, onLinkClick }) {
   const ref = useRef(null);
   const [pos, setPos] = useState(null);
   const [image, setImage] = useState(null);
@@ -200,14 +205,14 @@ export default function CrossLinkPopover({ target, at, campaignId, mapPath, onMa
 
         {HOMEBREW.has(target.kind) ? null : (target.description || target.public_info || target.private_info) ? (
           <div className="text-[0.9rem] leading-relaxed text-text-dim max-h-[22rem] overflow-y-auto flex flex-col gap-2">
-            {target.description && <Markdown>{target.description}</Markdown>}
+            {target.description && <Markdown links={links} onLinkClick={onLinkClick}>{target.description}</Markdown>}
             {/* An NPC's fields are different things — who they are, what the
                 party has worked out, and what only the DM knows — so they are
                 not run together into one blob. */}
             {target.public_info && (
               <>
                 {target.description && <hr className="border-border" />}
-                <Markdown>{target.public_info}</Markdown>
+                <Markdown links={links} onLinkClick={onLinkClick}>{target.public_info}</Markdown>
               </>
             )}
             {/* Shown when it is THERE, which is the gate: the server never
@@ -220,7 +225,7 @@ export default function CrossLinkPopover({ target, at, campaignId, mapPath, onMa
                 <p className="font-display uppercase tracking-wider text-[0.65rem] text-text-muted">
                   Your notes
                 </p>
-                <Markdown>{target.private_info}</Markdown>
+                <Markdown links={links} onLinkClick={onLinkClick}>{target.private_info}</Markdown>
               </>
             )}
           </div>

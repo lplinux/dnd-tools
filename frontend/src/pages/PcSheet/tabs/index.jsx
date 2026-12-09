@@ -10,7 +10,7 @@
  *   DmNotesTab    — DM-only notes (add, toggle visibility, delete)
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 
 import { Button, FormField, Markdown, Modal } from '@/components/ui';
@@ -20,6 +20,9 @@ import PortraitBox             from '../components/PortraitBox';
 import RelationModal           from '../components/RelationModal';
 import RelGraph                from '../components/RelGraph';
 import { copyText } from '@/utils/copyText';
+import LinkingTextarea from '@/components/LinkingTextarea';
+import CrossLinkPopover from '@/components/CrossLinkPopover';
+import { useCrossLinks } from '@/hooks/useCrossLinks';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Shared styles
@@ -53,6 +56,40 @@ export { default as DiaryTab } from './DiaryTab';
 export { default as InventoryTab } from './InventoryTab';
 export { default as JournalTab } from './JournalTab';
 export { default as CampaignLinksTab } from './CampaignLinksTab';
+
+/**
+ * A Character-tab text box that reads as Markdown and edits as plain text.
+ *
+ * Not editing, it shows the rendered text; a click (or Enter / Space when it
+ * has focus) swaps in the textarea, and leaving the field renders it again.
+ * An empty field is always the textarea, so the placeholder still says what
+ * goes there. A click on a link inside the rendered text follows the link
+ * instead of opening the editor.
+ */
+function MarkdownField({ entry, value, onChange, rows, placeholder }) {
+  const [editing, setEditing] = useState(false);
+  if (editing || !String(value ?? '').trim()) {
+    return (
+      <textarea data-entry={entry} value={value} rows={rows} placeholder={placeholder}
+        autoFocus={editing}
+        onChange={onChange} onFocus={() => setEditing(true)} onBlur={() => setEditing(false)}
+        className={TA_CLS} />
+    );
+  }
+  const edit = (e) => {
+    if (e.target.closest?.('a')) return;
+    setEditing(true);
+  };
+  return (
+    <div data-entry={entry} role="button" tabIndex={0} title="Click to edit"
+      onClick={edit}
+      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); edit(e); } }}
+      className={`${TA_CLS} cursor-text overflow-y-auto`}
+      style={{ minHeight: `${rows * 1.5 + 0.75}rem`, maxHeight: '28rem' }}>
+      <Markdown className="text-sm leading-relaxed text-text">{value}</Markdown>
+    </div>
+  );
+}
 
 export function CharacterTab({ charData, playerId, actions, publicLink }) {
   const [form, setForm] = useState({
@@ -138,8 +175,8 @@ export function CharacterTab({ charData, playerId, actions, publicLink }) {
       {/* Story */}
       <Card title="📖 Story &amp; Background">
         <FormField label="Story / Background">
-          <textarea data-entry="field:story" value={form.story} onChange={ff('story')} rows={5}
-            placeholder="Your character's origin and history…" className={TA_CLS} />
+          <MarkdownField entry="field:story" value={form.story} onChange={ff('story')} rows={5}
+            placeholder="Your character's origin and history… (Markdown works here)" />
         </FormField>
       </Card>
 
@@ -147,17 +184,17 @@ export function CharacterTab({ charData, playerId, actions, publicLink }) {
       <Card title="🎭 Traits, Flaws &amp; Goals">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <FormField label="Personality Traits">
-            <textarea data-entry="field:traits" value={form.traits} onChange={ff('traits')} rows={3}
-              placeholder="Personality traits…" className={TA_CLS} />
+            <MarkdownField entry="field:traits" value={form.traits} onChange={ff('traits')} rows={3}
+              placeholder="Personality traits…" />
           </FormField>
           <FormField label="Flaws">
-            <textarea data-entry="field:flaws" value={form.flaws} onChange={ff('flaws')} rows={3}
-              placeholder="Flaws and weaknesses…" className={TA_CLS} />
+            <MarkdownField entry="field:flaws" value={form.flaws} onChange={ff('flaws')} rows={3}
+              placeholder="Flaws and weaknesses…" />
           </FormField>
         </div>
         <FormField label="Goals &amp; Motivations" className="mt-3">
-          <textarea data-entry="field:goals" value={form.goals} onChange={ff('goals')} rows={3}
-            placeholder="What drives your character…" className={TA_CLS} />
+          <MarkdownField entry="field:goals" value={form.goals} onChange={ff('goals')} rows={3}
+            placeholder="What drives your character…" />
         </FormField>
       </Card>
 
@@ -304,8 +341,19 @@ export function RelationsTab({ relationships: rawRelationships, crossConnections
     if (await confirm(`Delete "${rel.name}"?`, { title: 'Delete relationship', confirmLabel: 'Delete' })) actions.deleteRelationship(rel.id);
   }
 
+  /*
+   * A player can neither edit nor delete a relationship the DM keeps — one
+   * the DM wrote, or a DM-only one shown to them through a revealed NPC link.
+   * The server sends `read_only` and refuses the edit regardless; this only
+   * stops the buttons offering what would fail.
+   */
+  const canEdit = (rel) => isDM || !rel.read_only;
+
   // One compact chip for a relationship (condensed matrix view).
   function Chip({ rel, isChild }) {
+    // The NPC this person is: its name once the NPC is revealed, "a campaign
+    // NPC" while only the connection is (see the relationships GET).
+    const npcMark = rel.npc_name || (rel.is_npc ? 'a campaign NPC' : null);
     return (
       <div
         className={`inline-flex items-center gap-1.5 rounded-sm border bg-surface2 px-2 py-1 text-[12px] ${rel.is_dm_only ? 'border-dashed border-border2 opacity-75' : 'border-border'}`}
@@ -313,7 +361,10 @@ export function RelationsTab({ relationships: rawRelationships, crossConnections
       >
         {isChild && <span className="text-text-muted text-[10px]">↳</span>}
         <strong className="text-text">{rel.name}</strong>
-        {rel.is_dm_only && <span className="text-[9px] text-text-muted bg-surface border border-border rounded-sm px-1" title="Hidden from player">🔒 DM only</span>}
+        {npcMark && <span className="text-[9px] text-[#9aba70] border border-[#7ab050]/50 rounded-sm px-1" title="This person is one of the campaign's NPCs">🧟 {npcMark}</span>}
+        {rel.is_dm_only && (isDM
+          ? <span className="text-[9px] text-text-muted bg-surface border border-border rounded-sm px-1" title="Hidden from the player unless its NPC link is revealed — then read-only">🔒 DM only</span>
+          : <span className="text-[9px] text-text-muted bg-surface border border-border rounded-sm px-1" title="Kept by the DM — you can read it, not change it">🔒 DM&apos;s</span>)}
         {rel.status_label && <span className="text-[9px] text-text-dim bg-white/5 rounded-sm px-1">{rel.status_label}</span>}
         {rel.link && (
           <a href={rel.link.startsWith('http') ? rel.link : undefined} target="_blank" rel="noopener noreferrer"
@@ -323,10 +374,14 @@ export function RelationsTab({ relationships: rawRelationships, crossConnections
           <button onClick={() => actions.toggleRelVisibility(rel.id)} title={rel.is_dm_only ? 'Show to player' : 'Hide from player'}
             className="text-text-muted hover:text-gold px-0.5 text-[11px]">{rel.is_dm_only ? <EyeOff size={11}/> : <Eye size={11}/>}</button>
         )}
-        <button onClick={() => openEdit(rel)} title="Edit"
-          className="rounded-sm bg-[var(--gold-dim)] text-bg px-1.5 py-0.5 text-[10px]">✏️</button>
-        <button onClick={() => del(rel)} title="Delete"
-          className="rounded-sm bg-danger text-text px-1.5 py-0.5 text-[11px] leading-none">×</button>
+        {canEdit(rel) && (
+          <>
+            <button onClick={() => openEdit(rel)} title="Edit"
+              className="rounded-sm bg-[var(--gold-dim)] text-bg px-1.5 py-0.5 text-[10px]">✏️</button>
+            <button onClick={() => del(rel)} title="Delete"
+              className="rounded-sm bg-danger text-text px-1.5 py-0.5 text-[11px] leading-none">×</button>
+          </>
+        )}
       </div>
     );
   }
@@ -353,14 +408,16 @@ export function RelationsTab({ relationships: rawRelationships, crossConnections
         {(!relationships.length && !crossConnections.length) ? (
           <p className="text-text-dim italic text-sm py-2 text-center">No relations yet — add some below.</p>
         ) : (
-          /* One line. The list used to stack a row per relation type and take up
-             to 42vh, pushing the graph — the thing you actually read — below the
-             fold. Everything now flows in a single strip that scrolls sideways,
-             with each type's label inline as a separator rather than a heading. */
+          /* One flowing block. The list used to stack a row per relation type
+             and take up to 42vh, pushing the graph — the thing you actually
+             read — below the fold; then it became one strip that scrolled
+             sideways, which hid most of it behind a scrollbar. Now the chips
+             wrap, each type's label inline as a separator rather than a
+             heading, so it is as tall as it needs to be and no taller. */
           <div className="mb-3">
-            <div className="flex items-center gap-2 overflow-x-auto whitespace-nowrap pb-2">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 pb-2">
               {Object.entries(groups).map(([type, rels], gi, arr) => (
-                <div key={type} className="flex items-center gap-2 flex-shrink-0">
+                <div key={type} className="contents">
                   <span className="text-[10px] font-display uppercase tracking-wider text-text-dim flex-shrink-0">
                     {TYPE_ICON[type] || '👤'} {type}
                   </span>
@@ -391,6 +448,7 @@ export function RelationsTab({ relationships: rawRelationships, crossConnections
             playerId={playerId}
             charName={charName}
             onEditRelation={openEdit}
+            canEdit={canEdit}
           />
         )}
       </Card>
@@ -483,7 +541,7 @@ export function PrivateTab({ charData, actions }) {
  */
 const NOTE_FOLD_PX = 160;
 
-function NoteBody({ content }) {
+function NoteBody({ content, links, onLinkClick }) {
   const ref = useRef(null);
   const [long, setLong] = useState(false);
   const [open, setOpen] = useState(false);
@@ -503,7 +561,7 @@ function NoteBody({ content }) {
     <div className="mb-1.5">
       <div ref={ref} className="relative overflow-hidden"
         style={long ? { maxHeight: NOTE_FOLD_PX } : undefined}>
-        <Markdown className="text-[12px] leading-snug text-text">{content}</Markdown>
+        <Markdown links={links} onLinkClick={onLinkClick} className="text-[12px] leading-snug text-text">{content}</Markdown>
         {long && (
           <div aria-hidden="true"
             className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[var(--surface2)] to-transparent" />
@@ -518,18 +576,40 @@ function NoteBody({ content }) {
       <Modal open={open} onClose={() => setOpen(false)} title="DM note"
         className="!max-w-[95vw] !w-[42rem] !max-h-[85vh]">
         <div className="overflow-y-auto max-h-[70vh] pr-1">
-          <Markdown className="text-sm leading-relaxed text-text">{content}</Markdown>
+          <Markdown links={links} onLinkClick={onLinkClick} className="text-sm leading-relaxed text-text">{content}</Markdown>
         </div>
       </Modal>
     </div>
   );
 }
-export function DmNotesTab({ notes: rawNotes, isDM = true, actions }) {
+export function DmNotesTab({ notes: rawNotes, isDM = true, campaignId, actions }) {
   const confirm = useConfirm();
   const notes = rawNotes ?? [];
+  // `[[Name]]` links, as in the journal and diary. The index is the reader's
+  // own: a player's never holds a hidden NPC or place, so those names stay
+  // plain text for them until the DM reveals them.
+  const { targets, index, targetFor } = useCrossLinks(campaignId);
+  const [popover, setPopover] = useState(null);
+  const openLink = useCallback(({ kind, id }, e) => {
+    const hit = targetFor({ kind, id });
+    if (hit) setPopover({ target: hit, at: { x: e.clientX, y: e.clientY } });
+  }, [targetFor]);
   const [content,  setContent]  = useState('');
   const [dmVisible, setDmVisible] = useState(false);
   const [adding,   setAdding]   = useState(false);
+  // The note being edited, in a modal: the cards are too narrow to type a
+  // plot hook into. `{ id, content }` | null.
+  const [editing, setEditing] = useState(null);
+  const [saving,  setSaving]  = useState(false);
+
+  async function handleSaveEdit() {
+    if (!editing || !editing.content.trim() || saving) return;
+    setSaving(true);
+    try {
+      await actions.editDmNote(editing.id, editing.content.trim());
+      setEditing(null);
+    } finally { setSaving(false); }
+  }
 
   async function handleAdd() {
     if (!content.trim()) return;
@@ -557,8 +637,8 @@ export function DmNotesTab({ notes: rawNotes, isDM = true, actions }) {
       <Card title="➕ Add DM Note">
         <div className="flex flex-col gap-2">
           <FormField label="Content">
-            <textarea value={content} onChange={e => setContent(e.target.value)} rows={4}
-              placeholder="Note for this character…" className={TA_CLS} />
+            <LinkingTextarea value={content} onChange={setContent} targets={targets} rows={4}
+              placeholder="Note for this character… type [[ to link a place or NPC" className={TA_CLS} />
           </FormField>
           <label className="flex items-center gap-2 cursor-pointer text-sm font-body">
             <input type="checkbox" checked={dmVisible} onChange={e => setDmVisible(e.target.checked)}
@@ -592,7 +672,7 @@ export function DmNotesTab({ notes: rawNotes, isDM = true, actions }) {
                   the longest things written in this app — plot hooks with a
                   list of leads under them — and it was the last big text box
                   still rendering its own asterisks. */}
-              <NoteBody content={note.content} />
+              <NoteBody content={note.content} links={index} onLinkClick={openLink} />
               {isDM && (
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <span className={`text-[9px] font-display tracking-wider rounded-sm px-1.5 py-0.5 ${note.dm_visible ? 'bg-[#2d3a1a] text-[#9fd49f]' : 'bg-[#3a1a1a] text-[#d49f9f]'}`}>
@@ -602,6 +682,10 @@ export function DmNotesTab({ notes: rawNotes, isDM = true, actions }) {
                     className="text-[10px] rounded-sm bg-surface3 border border-border2 text-text-dim hover:text-text px-1.5 py-0.5">
                     {note.dm_visible ? 'Hide' : 'Show'}
                   </button>
+                  <button onClick={() => setEditing({ id: note.id, content: note.content ?? '' })}
+                    className="text-[10px] rounded-sm bg-surface3 border border-border2 text-text-dim hover:text-text px-1.5 py-0.5">
+                    Edit
+                  </button>
                   <button onClick={async () => { if (await confirm('Delete this note?', { title: 'Delete note', confirmLabel: 'Delete' })) actions.deleteDmNote(note.id); }}
                     className="ml-auto text-[11px] leading-none rounded-sm bg-danger text-text px-1.5 py-0.5" title="Delete">×</button>
                 </div>
@@ -610,6 +694,33 @@ export function DmNotesTab({ notes: rawNotes, isDM = true, actions }) {
           ))}
         </div>
       )}
+
+      {isDM && (
+        <Modal open={!!editing} onClose={() => setEditing(null)} onSubmit={handleSaveEdit}
+          title="Edit DM note" className="!max-w-[95vw] !w-[42rem]">
+          <div className="flex flex-col gap-3">
+            <LinkingTextarea value={editing?.content ?? ''} targets={targets} rows={10}
+              onChange={(v) => setEditing((p) => (p ? { ...p, content: v } : p))}
+              placeholder="Note for this character… type [[ to link a place or NPC" className={TA_CLS} />
+            <div className="flex justify-end gap-2">
+              <Button variant="default" onClick={() => setEditing(null)}>Cancel</Button>
+              <Button variant="accent" loading={saving} onClick={handleSaveEdit}
+                disabled={!editing?.content.trim()}>
+                Save
+              </Button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      <CrossLinkPopover
+        target={popover?.target ?? null}
+        at={popover?.at}
+        campaignId={campaignId}
+        links={index}
+        onLinkClick={openLink}
+        onClose={() => setPopover(null)}
+      />
     </div>
   );
 }

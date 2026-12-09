@@ -4,9 +4,13 @@
  * Campaign-mode selector bar: campaign → player/view → named timeline, plus
  * new/delete timeline. Shown only in campaign mode.
  */
-import { copyText } from '@/utils/copyText';
+import { useState } from 'react';
+import { useToast } from '@/hooks/useToast';
+import ShareLinkModal, { copyShareLink } from '@/components/ShareLinkModal';
 
 export default function PrivSelBar({ tl }) {
+  const { toast } = useToast();
+  const [fallback, setFallback] = useState(null);   // { url, note } when the copy failed
   const groups = [];
   const flat = [];
   tl.playerOptions.forEach((o) => {
@@ -65,12 +69,10 @@ export default function PrivSelBar({ tl }) {
             // Name the scope in the confirmation: the two links look identical,
             // and handing out the campaign-wide one by mistake shares every
             // player's timeline.
-            const what = share.scope === 'timeline'
-              ? 'this timeline only'
-              : 'the whole campaign (every player’s timeline)';
-            const msg = `Public link copied — shows ${what}:\n${share.url}`;
-            if (await copyText(share.url)) window.alert(msg);
-            else window.prompt(`Public link — shows ${what}:`, share.url);
+            const note = share.scope === 'timeline'
+              ? 'it shows this timeline only.'
+              : 'it shows the whole campaign (every player’s timeline).';
+            await copyShareLink(share.url, note, toast, setFallback);
           }}
         >
           🔗 Share {tl.combined || !tl.timelineId ? 'campaign' : 'timeline'}
@@ -80,6 +82,9 @@ export default function PrivSelBar({ tl }) {
       {/* Status wraps to its own full-width row (flex-wrap) so a long message never
           crowds or overlaps the selectors. */}
       {tl.status && <span style={{ flexBasis: '100%', fontSize: '.8rem', color: 'var(--text-muted)', fontStyle: 'italic' }}>{tl.status}</span>}
+
+      <ShareLinkModal open={!!fallback} onClose={() => setFallback(null)}
+        title="Public timeline link" note={fallback && `Copy it by hand — ${fallback.note}`} url={fallback?.url} />
     </div>
   );
 }

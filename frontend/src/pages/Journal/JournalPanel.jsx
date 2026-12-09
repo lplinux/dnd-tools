@@ -446,6 +446,8 @@ export default function JournalPanel({
       </Modal>
 
       <CrossLinkPopover
+        links={index}
+        onLinkClick={openLink}
         target={popover?.target ?? null}
         at={popover?.at}
         campaignId={campaignId}

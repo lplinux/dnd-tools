@@ -7,6 +7,35 @@ Longer write-ups of these entries are in this file's git history.
 
 ## [Unreleased]
 
+- PC Sheet → DM Notes: the DM can edit a saved note.
+- Campaign Links: a place's card now lists who is there (it was always empty).
+- Locations: search results keep the map icon, card and buttons, and line up with the header.
+- Journal and public diary: an entry naming a hidden NPC or place is no longer withheld — it shows, with that name as plain text (no link) until revealed.
+- `[[Name]]` links now work in DM Notes and in NPC and location descriptions (with suggestions as you type), and inside a link's own card; a hidden NPC or place stays plain text for players until revealed.
+- PC sheet: Story, Traits, Flaws and Goals render Markdown — click to edit — and print and show in search the same way.
+- Home: folded groups are remembered per account, not per browser.
+- NPCs: the search box sits on one row with the filters.
+- Timeline and Diary: Share copies with a toast (a dialog only if the clipboard refuses), and the gold timeline buttons are readable again.
+- Session Prep: the in-game date pickers have a **Today** shortcut.
+- Settings: the Today marker shows and saves the same date as Session Prep and the timeline (it was a day off).
+- Evolution: each group's count sits beside its name.
+- Backstory links: listed beside the Char Tree's DM cross-connections, each with its own eye. The link reveals the connection ("a campaign NPC"), the NPC's eye reveals who, and a DM-only relationship reaches the player read-only once its link is revealed. Existing links keep showing exactly what they did; campaign export version 15 carries the switch.
+- Switching theme recolours the Timeline, the Char Tree and the PC sheet graph straight away, without a reload.
+- PC sheet: clicking a relationship on the graph opens it for editing, and the relationship list wraps instead of scrolling sideways.
+- Session Prep: a thread's copy filed under What happened leaves Still running, and the session list's count follows.
+- Char Tree: a backstory person linked to an NPC is drawn once, in the NPC row, with a line from their character (or from the person they hang under), and the page says where backstory links are managed.
+- Char Tree: NPCs linked as another NPC's children sit in a row beneath their parent, and hovering a line or circle dims everything it doesn't touch.
+- Locations: uploading or removing a location's own pin image works again (it failed with "uploadLocationImage is not a function").
+- Locations: **Port** can be picked as a location type (it had a pin icon and an admin default, but was missing from the dropdown).
+- Pin images (a location's own, and the admin defaults per type) can be dragged and dropped onto the field as well as uploaded.
+- Markdown: a single Enter is now a line break; consecutive `>` lines make one quote (with lists and bold inside); `---` draws a divider; `~~strike~~`, `_italic_`, `__bold__`, `+`/`*` bullets and `####`–`######` headings work; `\*` shows a character as typed. Printed diary notes and the book follow along.
+- Markdown: text between two ```` ``` ```` lines (or ```` ```text``` ```` on one line) shows as a framed box that keeps its line breaks — for read-aloud text.
+- Markdown (Session Prep, Journal, Diary, notes): indent a `-` or `1.` item to nest it under the one above — 2 spaces, 4 spaces or a tab.
+- Journey Map editor: road and path names show only while hovered or selected; distances stay on the map.
+- Journey Map: every visible location's name stays on the map (it used to be Big/Huge only, the rest on hover), de-cluttered on the public map as in the editor; in the editor a hidden location's name still shows on hover.
+- Journey Map: pins are sized by type — Huge, Big, Medium (and Port), Small, Village from largest down, every other type smaller than a village; the per-pin size slider still applies on top.
+- Journey Map: a pin image with transparency (a cut-out token) stays transparent instead of being flattened onto a black square.
+
 ---
 
 ## [1.1.1] – 2026-12-03 — Backstory people, the World Timeline for players, and search that lands

@@ -348,6 +348,7 @@ pc_relationships
   is_dm_only (bool), created_by_role (player|dm), parent_id (FK self), status_label, created_at,
   npc_id (FK campaign_npcs, ON DELETE SET NULL)  -- this backstory person IS that NPC
   backstory_only (bool)                          -- DM reviewed: stays backstory, not an NPC
+  npc_link_revealed (bool, default false)        -- the player is shown the CONNECTION ("a campaign NPC"); who it is follows the NPC's is_public. DM-only + revealed = read-only for the player
 
 pc_dm_notes
   id, character_id (FK pc_characters), content, dm_visible (bool), created_at

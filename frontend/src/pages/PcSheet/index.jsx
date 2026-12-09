@@ -122,7 +122,8 @@ function PrintBlock({ title, children }) {
   return (
     <div className="pc-print-block">
       <h3>{title}</h3>
-      <div className="pc-print-text">{children}</div>
+      {/* Story, traits, flaws and goals are Markdown, as on the Character tab. */}
+      <Markdown className="pc-print-text">{children}</Markdown>
     </div>
   );
 }
@@ -254,7 +255,7 @@ export default function PcSheet() {
     sheetLoading, hasSheet,
     saveCharacter, uploadPortrait,
     addRelationship, editRelationship, deleteRelationship, toggleRelVisibility,
-    addDmNote, toggleNoteVisibility, deleteDmNote,
+    addDmNote, editDmNote, toggleNoteVisibility, deleteDmNote,
     addItem, editItem, removeItem, assignCard, giveItem, setItemCard, setCoins,
     exportSheet, getPublicLink, refreshInventoryQuietly,
   } = usePcSheet();
@@ -359,6 +360,7 @@ export default function PcSheet() {
     deleteRelationship,
     toggleRelVisibility,
     addDmNote,
+    editDmNote,
     toggleNoteVisibility,
     deleteDmNote,
     addItem, editItem, removeItem, assignCard, giveItem, setItemCard, setCoins,
@@ -512,7 +514,7 @@ export default function PcSheet() {
                 <CampaignLinksTab campaignId={currentCampaignId} />
               )}
               {activeTab === 'dmnotes' && (
-                <DmNotesTab notes={dmNotes} isDM={isDM} actions={actions} />
+                <DmNotesTab notes={dmNotes} isDM={isDM} campaignId={currentCampaignId} actions={actions} />
               )}
             </div>
           </>

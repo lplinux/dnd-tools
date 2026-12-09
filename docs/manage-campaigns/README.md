@@ -68,7 +68,7 @@ Enter the location name and an optional short description, then click **Add** or
 
 Click **Edit** on any location row to open a modal. Change the name, parent, type, or description and click **Save**.
 
-The modal also has a **Pin image** field: **Upload** a custom image to use as this location's Journey-Map pin (it's shrunk to a small thumbnail and applies on every map), or **Clear** it to fall back to the size/type icon. The image saves immediately (independent of the Save button).
+The modal also has a **Pin image** field: **Upload** (or drag and drop) a custom image to use as this location's Journey-Map pin (it's shrunk to a small thumbnail and applies on every map), or **Clear** it to fall back to the size/type icon. The image saves immediately (independent of the Save button).
 
 ### Deleting a location
 
@@ -95,6 +95,10 @@ then the description, and **Public info** beside **Private info**. If the NPC is
 backstory, the dialog lists who knows them. The ⚔ beside a name opens its stat block (and creates
 one on first save); it turns gold as soon as the block is saved.
 
+The three text boxes (and a location's description) take `[[Name]]` links — type `[[` and pick
+a place or NPC. On the card the names are links that open the next card. A link to a hidden NPC
+or place is plain text for players until you reveal it.
+
 Search, and the filters by location, status, met / not met and origin, appear once there are more
 than three NPCs.
 
@@ -110,7 +114,15 @@ The panel above the NPC table lists every person the players wrote into their ch
 - **Make NPC** — they turned up in play. Creates a **hidden** NPC marked *from a backstory* (a scroll beside the name) and links it. The player's description is copied into Private info.
 - **Keep as backstory** — they stay on the sheet only and stop being offered. *Review again* undoes it.
 
-An NPC can be linked from several characters. On the Char Tree it stays in the NPC row with a solid green line to each relationship that is them; a hand-drawn connection that only repeats a link is marked *↺ repeats a backstory link* in the connections list. A player sees a link only once the NPC is revealed. Deleting the NPC unlinks the relationship and keeps what the player wrote.
+An NPC can be linked from several characters. On the Char Tree a linked person is drawn once, as the NPC in the NPC row, with a solid line from each character whose backstory they are in (or from the person they hang under, such as a mentor's children). An NPC linked as another linked NPC's child sits in the row below its parent. Hover a line or a circle to dim everything it does not touch. These lines are backstory links, listed in their own *📜 Backstory links* column beside the DM cross-connections; a hand-drawn connection that only repeats a link is marked *↺ repeats a backstory link*.
+
+What a player sees of a linked relationship is three separate switches, each revealing one thing:
+
+- **The link's eye** (that column, or a Linked row in the NPCs tab) reveals the **connection** — that this relationship is a campaign NPC. A new link starts hidden.
+- **The NPC's eye** (the NPC table) reveals **who**. A revealed link to a hidden NPC shows the player *a campaign NPC* and nothing more.
+- **DM only** on a linked relationship makes it the DM's to edit: it stays off the player's sheet until its link is revealed, and then they can read it but not change or delete it. (An unlinked DM-only relationship stays hidden, as before.)
+
+Deleting the NPC unlinks the relationship and keeps what the player wrote.
 
 Each NPC's **Origin** (the setting's own, or from a backstory) can be changed in its edit dialog and filtered in the list.
 
@@ -340,7 +352,7 @@ not sufficient on its own — a request for a campaign belonging to another DM r
 ### Export
 
 Open the **Settings** tab and click **💾 Export Campaign** (under "Export / Backup"). Downloads
-`campaign-<campaign>-<date>.json` (bundle version 14) containing the complete campaign state:
+`campaign-<campaign>-<date>.json` (bundle version 15) containing the complete campaign state:
 
 - Campaign name, description, calendar type, today marker
 - All NPCs — name, description, public and private notes, whether the party has met them

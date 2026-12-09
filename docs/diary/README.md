@@ -93,8 +93,9 @@ that location has a pin on a shared map. Names are matched ignoring case and acc
 `[[thea]]` finds *Théa*.
 
 A name that does not resolve stays plain text rather than showing as broken — which is also what
-a player sees for a location you have hidden, and for any NPC, since NPCs are yours alone. The
-name itself is in the sentence either way; only the link is withheld.
+a player sees for a location or NPC you have not revealed. The entry itself is always shown —
+in the journal and on the public diary — with the name in the sentence; only the link is
+withheld. The public diary page links nothing, so every `[[Name]]` there is plain text.
 
 ### Markdown
 

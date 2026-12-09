@@ -246,6 +246,7 @@ export default function ManageCampaigns() {
     createCampaign, exportCampaign, importFile, importPcSheetInto, importTimelineInto,
     addPlayer, deletePlayer, reassignPlayer, createTimeline,
     addLocation, editLocation, deleteLocation, toggleLocVisibility,
+    uploadLocationImage, clearLocationImage,
     addNpcs, editNpc, toggleNpcVisibility, deleteNpc, patchNpc, reloadNpcs,
     saveTodayMarker, refreshMeta, deleteCampaign, restoreCampaign, purgeCampaign, exportTrashed,
     importAsk, answerImport,
@@ -350,7 +351,7 @@ export default function ManageCampaigns() {
             locations={locations}
             campaignId={currentId}
             npcs={npcs}
-            actions={{ addLocation, editLocation, deleteLocation, toggleLocVisibility }}
+            actions={{ addLocation, editLocation, deleteLocation, toggleLocVisibility, uploadLocationImage, clearLocationImage }}
           />
         );
       case 'npcs':

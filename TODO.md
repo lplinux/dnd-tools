@@ -4,6 +4,11 @@ Only open work lives here. Everything that is built and waiting on your QA moved
 [`TOQA.md`](TOQA.md).
 
 ---
+## Small fixes
+- [X] **Write a journal entry naming a hidden place**, then check a player cannot see the entry at all. Reveal the place; it should appear. This entry should be shown. If a place is hidden, it doesn't matter for journal notes. It's the character's job to find out more information.
+- [X] **As a PLAYER**: an unrevealed NPC's `[[name]]` in a journal entry stays plain text; once revealed it becomes a link and the popover shows description and public info, with no sign of your private notes. This is not working. It's hidden if an NPC is hidden. It should behave the same as previous TODO. Shown as plain text until revealed.
+
+---
 
 ## Security — noted, not fixed
 
@@ -61,6 +66,7 @@ Touch input and the two overflowing layouts are **done** — see `TOQA.md`. What
       is not usable. Probably wants a different presentation rather than a responsive fix.
 - [ ] **SplitView** — four iframes at ~195px each on a phone. Arguably should just say
       "desktop only" rather than be fixed.
+
 ---
 
 ## Features — planned, or part-built
@@ -149,19 +155,6 @@ switched by key. If the tracker is ever wanted, it would build on that tab:
 - [ ] Accesss to Official books (Maybe upload the PDF into the PDF Viewer or by API calls to SRDs)
 - [ ] Quick access to Conditions, Spells, Monsters, rules, etc... Search would be the key here
 
-#### Campaign Poll
-
-- [ ] **Partial import into an existing campaign still refuses** players, maps, DM timelines,
-      party events, item cards and Char Tree connections — now *saying* so, rather than dropping
-      them. Each needs a matching rule before it can merge (a seat, its account and its stats all
-      have to agree), so for those parts, import as a new campaign.
-- [ ] **Campaign surveys — follow-ups.** The feature shipped; these did not:
-      a player-facing history (they only ever see the form, never what the table said);
-      CSV export of a run; a nudge for the players who have not answered, which today means
-      telling them yourself; and a multi-select question type — your sixth question ("what
-      aspect of play is missing") is still a scale plus a comment box, which collapses five
-      different answers into one number.
-
 ### PC Sheet — other
 
 - [ ] Prepare for Multi-Class
@@ -184,35 +177,6 @@ is rooted at 16px with nothing below 10.4px. What is left of the original survey
 
 ---
 
-## Small Fixes:
-- [ ] A folded heading stays folded when changing accounts. It should not (if possible).
-- [X] NPC Sheet: **Fill in a name and an AC and press Save.** The note disappears, a Delete
-      button appears, and the row's ⚔ turns gold — without the table jumping or
-      losing your scroll position. This is not automatic. I need to refresh the browser for the icon to change.
-      *Fixed in 1.1.1: Manage Campaigns now passes the NPC tab the `patchNpc` it calls, so the ⚔ turns gold on save.*
-- [ ] Search NPC box should be smaller, so all the filters are side by side.
-      *Still open in 1.1.1: the search box is full width, with the filters on the row below.*
-- [ ] Share timeline button colors are wrong and doesn't show clearly. Also, the copy pup up is from the browser and it's not following the other copy standards
-      *Still open in 1.1.1: the Share button still confirms with the browser's `alert` / `prompt` (Timeline → PrivSelBar).*
-- [ ] Session Prep, *in-game date* picker should allow to set "Today" as fast selector
-      *Still open in 1.1.1.*
-- [ ] Session Prep, **Edit a played session's date** — the marker should follow the correction. Today's marker is moved 1 day before the selected date and that's wrong
-      *Not verified in 1.1.1 — needs a reproduction.*
-- [ ] **Manage Campaigns → 🌱 Evolution.** Pick a character along the top; the three groups should each show a count and open on click. Count should appear with the name and not on the opposite side
-      *Still open in 1.1.1: the count is still on the far side of the heading.*
-- [ ] **Mark a card On-Going, see it in a later session's Still Running, then drag it into *What happened*.** It should leave Still Running — it is a record now, not a thread. The count beside the session in the list should agree. This is not happening. The still running from "previous session" continues appearing.
-      *Partly addressed in 1.1.1: a card filed under What happened in the session it lives in no longer
-      counts. Not yet covered: dragging the COPY in a later session — the original in the earlier
-      session is still on-going and keeps the thread alive. Needs a retest and probably a fix.*
-- [X] Note for later, not a QA item: the bundle still declares **version 5** although it now carries a `sessions` key. Nothing reads that number — the import is field-driven — and the unmerged `npc-management-feature` branch has already claimed 6. It is in `TODO.md` to reconcile when those branches meet. - Not sure what this is, but fix it
-      *Resolved: the branches have met and the bundle is version 14 in 1.1.1. The number is only
-      informational — import reads the fields, not the version — so nothing else to fix.*
-
----
-
 ## Personal Work:
-- [ ] Set new Pins for locations
 - [ ] Build a map with the locations
-- [X] Fix manual connections from Players to NPCs
-- [X] Import missing NPCs from Players Relationships
 - [ ] Update psql to version 16

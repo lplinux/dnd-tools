@@ -287,8 +287,12 @@ export default function SessionsPanel({
       const fresh = await sessionsApi.get(campaignId, currentId);
       setDetail((d) => (d && String(d.session?.id) === String(fresh?.session?.id)
         ? { ...d, ongoing: fresh.ongoing ?? [] } : d));
+      // The "N running" beside each session in the picker counts the same
+      // threads, so it is asked for again too — or it disagrees with the
+      // page until a reload.
+      await loadList();
     } catch { /* the list just stays as it was; the next load corrects it */ }
-  }, [campaignId, currentId]);
+  }, [campaignId, currentId, loadList]);
 
   /*
    * What the timeline says is near this session's in-game date.
@@ -1091,6 +1095,7 @@ export default function SessionsPanel({
               value={playedForm.date}
               onChange={(date) => setPlayedForm((f) => ({ ...f, date }))}
               calType={calendarType}
+              today={todayMarker}
               label="finished on"
               hint="When the session ended in the world. Saving moves the campaign's Today
                     marker to this date, so the timelines and everything else move with it."
@@ -1137,6 +1142,7 @@ export default function SessionsPanel({
               value={metaForm.date}
               onChange={(date) => setMetaForm((f) => ({ ...f, date }))}
               calType={calendarType}
+              today={todayMarker}
               label="in-game date"
               hint="When it happens in the world. The timeline will say what else is going on
                     around then — and once the session is played, this is where the campaign's
@@ -1151,6 +1157,8 @@ export default function SessionsPanel({
       </Modal>
 
       <CrossLinkPopover
+        links={index}
+        onLinkClick={openLink}
         target={popover?.target ?? null}
         at={popover?.at}
         campaignId={campaignId}

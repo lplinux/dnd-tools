@@ -8,12 +8,12 @@
  * reports clicks/hovers upward. Selection and tooltip state live in the page.
  */
 
-import { useState } from 'react';
+import { useMemo } from 'react';
 
 import { pctToSvg, parseWaypoints, resolveWaypoints, isRegion, sameId, computePathDistance, roadDistance, buildRoadPath } from '@/components/map/geometry';
-import { PinIcon, pinSize, pinLabelStyle, effectivePinImage } from '@/components/map/pinIcons';
+import { PinIcon, pinSize, effectivePinImage } from '@/components/map/pinIcons';
 import { MapLabel } from '@/components/map/MapLabel';
-import { useCoarsePointer } from '@/hooks/useCoarsePointer';
+import { layoutPinLabels } from '@/components/map/pinLabels';
 
 const ROUTE_STYLE = {
   road:     { color: '#9a8c6a', dash: undefined },
@@ -41,35 +41,31 @@ export function Regions({ locations, iw, ih, selLoc, onSelect, onHover, onLeave 
   });
 }
 
-/** Point "pins" rendered as a type icon + label below. */
+/** Point "pins" rendered as a type icon + label below. Every name is shown — this
+ *  map only ever receives locations the players can see — de-cluttered like the editor. */
 export function Pins({ locations, typeImages, iw, ih, selLoc, onSelect, onHover, onLeave }) {
-  const [hoverId, setHoverId] = useState(null);
-  // No hover on a touchscreen — without this a tablet reader sees an
-  // unlabelled map, which is most of what the public map is for.
-  const coarse = useCoarsePointer(); // labels hidden except big/huge → show on hover
-  return locations.filter((l) => !isRegion(l)).map((loc) => {
-    const { x, y } = pctToSvg(loc.x, loc.y, iw, ih);
+  const pins = useMemo(() => layoutPinLabels(locations, iw, ih), [locations, iw, ih]);
+  return pins.map(({ loc, x, y, fmt, labelBase, labelY }) => {
     const sel = sameId(loc.id, selLoc);
-    const fmt = pinLabelStyle(loc.size_type);
-    const labelY = y + pinSize(loc.icon_scale) / 2 + 6 + fmt.fontSize;
-    const showLabel = !!fmt.upper || coarse || sameId(hoverId, loc.id);
+    const shifted = Math.abs(labelY - labelBase) > 6; // pulled away → draw a leader line
     return (
       <g
         key={loc.id}
         className={`jm-pin${sel ? ' sel' : ''}`}
         onClick={() => onSelect(loc.id)}
-        onMouseEnter={(e) => { onHover(loc, e); setHoverId(loc.id); }}
-        onMouseLeave={(e) => { onLeave(e); setHoverId((h) => (sameId(h, loc.id) ? null : h)); }}
+        onMouseEnter={(e) => onHover(loc, e)}
+        onMouseLeave={(e) => onLeave(e)}
       >
-        <PinIcon x={x} y={y} sizeType={loc.size_type} scale={loc.icon_scale} selected={sel} imageUrl={effectivePinImage(loc, typeImages)} />
-        {showLabel && (
-          <MapLabel
-            x={x} y={labelY} text={loc.name}
-            fontSize={fmt.fontSize} fontWeight={fmt.fontWeight}
-            fontStyle={fmt.fontStyle} letterSpacing={fmt.letterSpacing}
-            uppercase={!!fmt.upper}
-          />
+        {shifted && (
+          <line x1={x} y1={y + pinSize(loc.icon_scale, loc.size_type) / 2} x2={x} y2={labelY - fmt.fontSize} stroke="var(--border2)" strokeWidth={0.75} opacity={0.55} />
         )}
+        <PinIcon x={x} y={y} sizeType={loc.size_type} scale={loc.icon_scale} selected={sel} imageUrl={effectivePinImage(loc, typeImages)} />
+        <MapLabel
+          x={x} y={labelY} text={loc.name}
+          fontSize={fmt.fontSize} fontWeight={fmt.fontWeight}
+          fontStyle={fmt.fontStyle} letterSpacing={fmt.letterSpacing}
+          uppercase={!!fmt.upper}
+        />
       </g>
     );
   });

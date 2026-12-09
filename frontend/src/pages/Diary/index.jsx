@@ -24,7 +24,8 @@ import { openDiaryBook } from './printBook';
 import { diaryApi } from '@/api/diary';
 import CrossLinkPopover from '@/components/CrossLinkPopover';
 import { useCrossLinks } from '@/hooks/useCrossLinks';
-import { copyText } from '@/utils/copyText';
+import { useToast } from '@/hooks/useToast';
+import ShareLinkModal, { copyShareLink } from '@/components/ShareLinkModal';
 
 export default function Diary() {
   const d = useDiary();
@@ -45,6 +46,8 @@ export default function Diary() {
   const fileRef = useRef(null);
   const { targets, index, targetFor } = useCrossLinks(d.campaignId);
   const [popover, setPopover] = useState(null);   // { target, at } | null
+  const [shareFallback, setShareFallback] = useState(null); // { url, note } when the copy failed
+  const { toast } = useToast();
 
   /** Turn a clicked [[link]] back into the thing it names. */
   const openLink = useCallback(({ kind, id }, e) => {
@@ -64,9 +67,7 @@ export default function Diary() {
   async function share() {
     const url = await d.loadShareUrl();
     if (!url) return;
-    const msg = `Public diary link copied — shows PUBLISHED entries only:\n${url}`;
-    if (await copyText(url)) window.alert(msg);
-    else window.prompt('Public diary link — published entries only:', url);
+    await copyShareLink(url, 'it shows published entries only.', toast, setShareFallback);
   }
 
   // Import lives here as well as in the Manage Campaigns hub — the same
@@ -247,11 +248,17 @@ export default function Diary() {
       />
 
       <CrossLinkPopover
+        links={index}
+        onLinkClick={openLink}
         target={popover?.target ?? null}
         at={popover?.at}
         campaignId={d.campaignId}
         onClose={() => setPopover(null)}
       />
+
+      <ShareLinkModal open={!!shareFallback} onClose={() => setShareFallback(null)}
+        title="Public diary link" note={shareFallback && `Copy it by hand — ${shareFallback.note}`}
+        url={shareFallback?.url} />
     </>
   );
 }

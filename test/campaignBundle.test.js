@@ -254,14 +254,14 @@ describe('surveys travel with their history', () => {
 });
 
 describe('the bundle version', () => {
-  it('is 14', () => {
+  it('is 15', () => {
     // 6 added the NPC detail fields and the journal; 7 the session prep;
     // 8 each NPC's stat block; 9 the surveys, with their whole history;
     // 10 a file that may be PARTIAL, naming its `parts`; 11 the campaign
     // backlog; 12 character evolution; 13 timeline event visibility;
-    // 14 backstory → NPC links and NPC origin.
+    // 14 backstory → NPC links and NPC origin; 15 whether a link is revealed to its player.
     // Documentary only — see the next test.
-    expect(exp).toMatch(/version: 14/);
+    expect(exp).toMatch(/version: 15/);
   });
 
   it('is never read by the import', () => {

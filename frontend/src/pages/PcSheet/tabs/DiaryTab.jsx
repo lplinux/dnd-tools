@@ -114,6 +114,8 @@ export default function DiaryTab({ campaignId, playerId, isDM, campaignName }) {
       />
 
       <CrossLinkPopover
+        links={index}
+        onLinkClick={openLink}
         target={popover?.target ?? null}
         at={popover?.at}
         campaignId={campaignId}

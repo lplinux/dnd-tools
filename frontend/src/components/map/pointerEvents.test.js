@@ -128,13 +128,16 @@ describe('touch-action is set wherever a drag competes with native scrolling', (
 });
 
 describe('affordances that only exist on hover have a touch path', () => {
-  it.each([
-    'pages/JourneyMap/EditorLayers.jsx',
-    'pages/JourneyMapPublic/MapLayers.jsx',
-  ])('%s reveals pin labels on a coarse pointer', (rel) => {
-    const src = code(rel);
+  it('the editor reveals a hidden location\'s pin label on a coarse pointer', () => {
+    const src = code('pages/JourneyMap/EditorLayers.jsx');
     expect(src).toContain('useCoarsePointer');
     expect(src, 'showLabel must not depend on hover alone').toMatch(/showLabel = .*coarse/);
+  });
+
+  it('the public map has no hover-only pin labels: every name is drawn', () => {
+    const src = code('pages/JourneyMapPublic/MapLayers.jsx');
+    expect(src).not.toMatch(/showLabel/);
+    expect(src).not.toMatch(/setHoverId/);
   });
 
   it('the Timeline tooltip opens on tap', () => {

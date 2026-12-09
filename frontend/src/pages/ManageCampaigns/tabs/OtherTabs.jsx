@@ -9,9 +9,9 @@
 import { useState } from 'react';
 import { Download } from 'lucide-react';
 
-import { Button, Modal, FormField } from '@/components/ui';
+import { Button, Modal, CalendarDate, absDayFromParts, partsFromAbsDay } from '@/components/ui';
 import { useConfirm } from '@/contexts/ConfirmContext';
-import { HARPTOS, absDay, doyFromForm, formatAbsDay } from '../constants';
+import { inGameDate } from '@/data/calendar';
 import ExportPartsDialog from '../ExportPartsDialog';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -65,43 +65,30 @@ export function TimelinesTab({ timelines, campaignId }) {
 export function SettingsTab({ campaign, meta, actions }) {
   const confirm      = useConfirm();
   const calType      = campaign?.calendar_type ?? 'harptos';
-  const todayMarker  = meta?.today_marker ? parseInt(meta.today_marker) : null;
-  const todayDisplay = formatAbsDay(todayMarker, calType);
+  /*
+   * The marker is the one absolute day the timelines and Session Prep use, so
+   * it is read and written with the shared calendar (`@/data/calendar`). This
+   * tab used to carry its own copy of the arithmetic, counting from 1 where
+   * everything else counts from 0 — which put the marker a day early here
+   * after Session Prep moved it, and a day late on the timeline after it was
+   * set here. Day 0 (1 Hammer, year 1) is a real date, hence `!= null`.
+   */
+  const parsed       = meta?.today_marker != null ? parseInt(meta.today_marker, 10) : NaN;
+  const todayMarker  = Number.isNaN(parsed) ? null : parsed;
+  const todayDisplay = todayMarker == null ? '—' : inGameDate(todayMarker, calType);
 
   const [pickerOpen,  setPickerOpen]  = useState(false);
   const [partsOpen,   setPartsOpen]   = useState(false);
-  const [pickerYear,  setPickerYear]  = useState(1);
-  const [pickerMonth, setPickerMonth] = useState(0);
-  const [pickerDay,   setPickerDay]   = useState(1);
+  const [pickerDate,  setPickerDate]  = useState(null);   // { year, midx, day } | null
   const [deleting,    setDeleting]    = useState(false);
 
-  const months = calType === 'harptos'
-    ? HARPTOS
-    : ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec']
-        .map((name, i) => ({ name, days: [31,28,31,30,31,30,31,31,30,31,30,31][i], sp: false }));
-
-  const maxDay = months[pickerMonth]?.days ?? 30;
-
   function openPicker() {
-    if (todayMarker) {
-      const year = Math.floor((todayMarker - 1) / 365) + 1;
-      const doy  = ((todayMarker - 1) % 365) + 1;
-      for (let i = 0; i < months.length; i++) {
-        if (months[i].sd !== undefined && doy >= months[i].sd && doy < months[i].sd + months[i].days) {
-          setPickerMonth(i);
-          setPickerDay(doy - months[i].sd + 1);
-          break;
-        }
-      }
-      setPickerYear(year);
-    }
+    setPickerDate(partsFromAbsDay(todayMarker, calType) ?? { year: 1, midx: 0, day: 1 });
     setPickerOpen(true);
   }
 
   async function applyPicker() {
-    const doy = doyFromForm(pickerMonth, pickerDay, calType);
-    const ad  = absDay(pickerYear, doy);
-    await actions.saveTodayMarker(ad);
+    await actions.saveTodayMarker(absDayFromParts(pickerDate, calType));
     setPickerOpen(false);
   }
 
@@ -117,7 +104,6 @@ export function SettingsTab({ campaign, meta, actions }) {
     finally { setDeleting(false); }
   }
 
-  const inputCls = 'bg-surface2 border border-border2 text-text px-2 py-1.5 rounded-sm text-sm focus:outline-none focus:border-[var(--gold-dim)]';
 
   return (
     <div className="space-y-6 max-w-lg">
@@ -184,25 +170,14 @@ export function SettingsTab({ campaign, meta, actions }) {
       {/* Date picker modal */}
       <Modal open={pickerOpen} onClose={() => setPickerOpen(false)} onSubmit={applyPicker} title="Set Today Marker">
         <div className="flex flex-col gap-3">
-          <div className="grid grid-cols-3 gap-2">
-            <FormField label="Year">
-              <input type="number" min={1} value={pickerYear}
-                onChange={e => setPickerYear(parseInt(e.target.value) || 1)}
-                className={inputCls} />
-            </FormField>
-            <FormField label="Month">
-              <select value={pickerMonth}
-                onChange={e => { setPickerMonth(parseInt(e.target.value)); setPickerDay(1); }}
-                className={inputCls}>
-                {months.map((m, i) => <option key={i} value={i}>{m.name}</option>)}
-              </select>
-            </FormField>
-            <FormField label="Day">
-              <input type="number" min={1} max={maxDay} value={pickerDay}
-                onChange={e => setPickerDay(Math.min(maxDay, Math.max(1, parseInt(e.target.value) || 1)))}
-                className={inputCls} />
-            </FormField>
-          </div>
+          <CalendarDate
+            value={pickerDate}
+            onChange={setPickerDate}
+            calType={calType}
+            label="date"
+            clearable={false}
+            hint="Marking a session played in Session Prep moves this too."
+          />
           <div className="flex gap-2 justify-end pt-1">
             <Button variant="ghost"  onClick={() => setPickerOpen(false)}>Cancel</Button>
             <Button variant="danger" onClick={() => { actions.saveTodayMarker(null); setPickerOpen(false); }}>Clear</Button>

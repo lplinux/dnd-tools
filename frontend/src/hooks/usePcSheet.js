@@ -229,6 +229,12 @@ export function usePcSheet() {
     setDmNotes(prev => prev.map(n => n.id === nid ? { ...n, dm_visible: dmVisible } : n));
   }, [currentPlayerId]);
 
+  const editDmNote = useCallback(async (nid, content) => {
+    const note = await pcApi.updateNote(currentPlayerId, nid, { content });
+    setDmNotes(prev => prev.map(n => n.id === nid ? { ...n, ...note } : n));
+    toast('Note updated.');
+  }, [currentPlayerId, toast]);
+
   const deleteDmNote = useCallback(async (nid) => {
     await pcApi.removeNote(currentPlayerId, nid);
     setDmNotes(prev => prev.filter(n => n.id !== nid));
@@ -389,7 +395,7 @@ export function usePcSheet() {
     // Actions
     saveCharacter, uploadPortrait,
     addRelationship, editRelationship, deleteRelationship, toggleRelVisibility,
-    addDmNote, toggleNoteVisibility, deleteDmNote,
+    addDmNote, editDmNote, toggleNoteVisibility, deleteDmNote,
     addItem, editItem, removeItem, assignCard, giveItem, setItemCard, reloadInventory, refreshInventoryQuietly, setCoins,
     exportSheet, getPublicLink,
     loadSheet,

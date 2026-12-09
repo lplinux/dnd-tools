@@ -4,8 +4,9 @@
  * A textarea that offers the campaign's locations, NPCs and homebrew when you
  * type `[[`.
  *
- * A drop-in for the two markdown textareas in the app — the Diary's entry body
- * and the Campaign Journal's — so the behaviour cannot drift between them.
+ * A drop-in for every markdown textarea that can link — Diary, Journal,
+ * Session Prep, Evolution, DM Notes, and NPC and location text — so the
+ * behaviour cannot drift between them.
  *
  * The dropdown is anchored to the BOTTOM OF THE FIELD, not to the caret.
  * Caret-anchoring inside a textarea means cloning its computed styles into a

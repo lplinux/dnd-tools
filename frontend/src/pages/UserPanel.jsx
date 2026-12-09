@@ -22,7 +22,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pencil, KeyRound, Trash2, UserPlus, RefreshCw } from 'lucide-react';
 
 import AppHeader                               from '@/components/layout/AppHeader';
-import { Button, Badge, Modal, FormField, Spinner } from '@/components/ui';
+import { Button, Badge, Modal, FormField, Spinner, ImageDropZone } from '@/components/ui';
 import { useAsync }  from '@/hooks/useAsync';
 import { useToast }  from '@/hooks/useToast';
 import { useAuth }   from '@/hooks/useAuth';
@@ -258,7 +258,7 @@ function LocationTypeImagesEditor() {
         r.onload = (e) => resolve(e.target.result);
         r.readAsDataURL(file);
       });
-      const compressed = await compressImage(dataUrl, { maxDim: 256, maxBytes: 256 * 1024 });
+      const compressed = await compressImage(dataUrl, { maxDim: 256, maxBytes: 256 * 1024, keepAlpha: true });
       await locationTypeImagesApi.set(key, compressed);
       setImgs((p) => ({ ...p, [key]: compressed }));
       toast(`Default image set for “${SIZE_TYPE_LABELS[key] || key}”.`);
@@ -282,10 +282,12 @@ function LocationTypeImagesEditor() {
       <p className="text-text-dim text-xs mb-4">
         Default Journey-Map pin image per location <em>type</em>. Applies to every campaign; a location's
         own image (set in Manage Campaigns) overrides it, and types left empty use the built-in icon.
+        Upload, or drop an image onto a type.
       </p>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {SIZE_TYPE_KEYS.map((key) => (
-          <div key={key} className="flex items-center gap-3 border border-border rounded-sm p-2 bg-surface">
+          <ImageDropZone key={key} onFile={(f) => upload(key, f)} onReject={(m) => toast(m, 'error')}
+            disabled={busy === key} className="flex items-center gap-3 border border-border p-2 bg-surface">
             <div className="w-[48px] h-[48px] rounded-full border border-border2 bg-surface3 overflow-hidden flex items-center justify-center flex-shrink-0">
               {imgs[key]
                 ? <img src={imgs[key]} alt={key} className="w-full h-full object-cover" />
@@ -303,7 +305,7 @@ function LocationTypeImagesEditor() {
                 onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; upload(key, f); }}
               />
             </div>
-          </div>
+          </ImageDropZone>
         ))}
       </div>
     </section>

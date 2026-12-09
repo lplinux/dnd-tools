@@ -10,8 +10,40 @@ changes in particular want a real pass with a real campaign.
 
 Already confirmed by you in use: the **campaign and player export/import round-trip**, and the
 PC Sheet / Journey Map / Manage Campaign fix batch that went with it.
+---
+
+## Editable DM notes
+
+### Wants your eyes in the browser
+
+- [ ] **Edit a saved DM note** — Edit on its card opens it; change it, Save, and the card shows the
+      new text without a reload. `[[` suggestions work in the box.
+- [ ] **Edit a 👁 Visible note** — it must stay visible (and a 🙈 Hidden one stay hidden).
+- [ ] **Clear the text** — Save is disabled; Cancel or Escape leaves the note unchanged.
+- [ ] **As the player**, a shared note you edited shows the new text.
 
 ---
+
+## Entries naming hidden things are shown
+
+- [ ] As a player, a journal entry naming a hidden place and a hidden NPC is **shown**; both
+  names are plain text. Reveal one: it becomes a link. An entry tagged with a hidden location
+  shows no location tag to the player.
+- [ ] The public diary link shows every published entry (drafts still never), names as plain
+  text.
+
+## Links in DM Notes, NPCs and locations; Markdown on the Character tab
+
+- [ ] PC sheet → 📜 DM Notes: typing `[[` suggests places and NPCs; the saved note's names are
+  links (also in **Read more**) that open the card.
+- [ ] Share a note naming a **hidden** NPC and a revealed one, then read it as that player: the
+  hidden name is plain text, the revealed one a link. Reveal the NPC: it becomes a link.
+- [ ] Manage Campaign → NPCs → edit: description, public and private info all suggest on `[[`.
+  The NPC's card shows them as links; clicking one opens that card in its place (an NPC link
+  shows your private notes too). Same for a location's description.
+- [ ] PC sheet → Character: Story/Traits/Flaws/Goals show rendered Markdown; click to edit,
+  click away to see it rendered; Save keeps it. An empty box is a plain textarea. Print the
+  sheet: the four print rendered too.
 
 ## Tables in Markdown, and journal groups by name
 
@@ -113,13 +145,8 @@ against a scratch Postgres (34 checks).
 
 ### Wants your eyes in the browser
 
-- [ ] **After upgrading**, look for any character name ending in ` #<number>` in Players —
-      that is a clash the migration renamed and wants a human to resolve. Your main campaign has none.
-- [ ] **Try to add a second character for a user who already plays** — the message should name
-      the character they already have.
-- [ ] **Open your published diary share link as a player** and confirm entries naming
-      unrevealed things are absent, not blanked.
-- [ ] **Then reveal one** and reload the link — the entry should appear.
+- [ ] **Open your published diary share link** — every published entry shows, including ones
+      naming unrevealed things (plain text; the share page links nothing). Drafts never show.
 
 ---
 
@@ -127,26 +154,17 @@ against a scratch Postgres (34 checks).
 
 ### Wants your eyes in the browser
 
-- [ ] **Open a location's card** and check the people listed there are right, with unmet ones
-      dimmed.
-- [ ] **Click the globe** beside a location — it should open the Journey Map on the right map,
-      and NOT also open the card.
-- [ ] **Then pick a different map** on that page — it must stay picked, not snap back to the
+- [?] **Click the small folded-map icon** between a location's name and its type (DM only; the
+      globe further right is the visibility toggle) — it should open the Journey Map on the right
+      map, and NOT also open the card. It only shows for a place that is pinned on a map, linked
+      from a pin, or has a map scoped to it.
+- [?] **Search the Locations list** — the results now have the same map icon, card and buttons
+      as the tree (they used to be a misaligned row without them).
+- [?] **Then pick a different map** on that page — it must stay picked, not snap back to the
       one in the URL.
-- [ ] **A location with no map** should show no globe at all.
-- [ ] **As a player**, open a place in Campaign Links — the people listed must only be ones
-      you have met.
-- [ ] **Click an NPC row and a location row** in Manage Campaigns — the card should open where
-      you clicked, show your private notes, and Escape or a click away should close it.
-- [ ] **The pencil should still edit** — clicking the name must not open the editor by accident.
-- [ ] **As a player, open Campaign Links**: People and Places, both clickable, and no private
-      notes anywhere in the card.
-- [ ] **Write a journal entry naming a hidden place**, then check a player cannot see the entry
-      at all. Reveal the place; it should appear.
-- [ ] **Import a file with a campaign selected** — read the confirmation carefully and check
-      the counts match what you expect before accepting.
-- [ ] **Cancel that dialog** and confirm it imports as a new campaign instead.
-- [ ] **A long NPC description** in the card should scroll rather than run off the screen.
+- [?] **A location with no map** should show no map icon at all.
+- [?] **As a player**, open a place in Campaign Links — a "Here" list should now appear (it was
+      always empty), naming only people you have met.
 
 ---
 
@@ -154,15 +172,6 @@ against a scratch Postgres (34 checks).
 
 ### Wants your eyes in the browser
 
-- [ ] **After upgrading**, check the NPCs tab for any name ending in ` #<number>` — that is a
-      case clash the migration renamed, and it wants a human to pick the right name.
-- [ ] **Export your main campaign, then import the file.** Open the new copy's NPCs tab: descriptions,
-      notes and locations should all be there, and the hide/show state should match.
-- [ ] **Check the Journal in the copy** — entries, categories, dates, and your DM-only ones.
-- [ ] **Import one of your OLD backup files** (pre-v6). It should load without complaint, with
-      NPCs as bare hidden names and an empty journal. Nothing should be published.
-- [ ] **Open a restored journal entry that points at a hidden location** and confirm it still
-      reads as hidden rather than naming the place.
 - [ ] **A very large campaign**: the export has no size cap but the import is limited to 50 MB,
       so a big enough campaign can produce a file it cannot re-import. Worth knowing where
       your main campaign sits — check the downloaded file's size.
@@ -173,19 +182,9 @@ against a scratch Postgres (34 checks).
 
 ### Wants your eyes in the browser
 
-- [ ] **The NPCs tab** — add a few by comma, then edit one and fill in all four fields.
-- [ ] **The eye toggles without the tab flickering** (it patches one row rather than
-      reloading the campaign).
-- [ ] **Hidden NPCs look hidden** in the list — dimmed, with a closed eye.
-- [ ] **The search box** appears once you have more than three, and matches private notes.
-- [ ] **As a PLAYER**: an unrevealed NPC's `[[name]]` in a journal entry stays plain text;
+- [-] **As a PLAYER**: an unrevealed NPC's `[[name]]` in a journal entry stays plain text;
       once revealed it becomes a link and the popover shows description and public info, with
       no sign of your private notes.
-- [ ] **As a PLAYER**: the Campaign Links tab shows a People section with the revealed ones.
-- [ ] **As the DM** on that same tab: you should see all of them, with the hidden ones marked.
-- [ ] **Current location** — set it, check it shows in the list; point an NPC at a hidden
-      location and confirm the player sees no location at all for them.
-- [ ] **A long description** in the list should truncate rather than stretch the row.
 
 ---
 
@@ -193,63 +192,7 @@ against a scratch Postgres (34 checks).
 
 ### Wants your eyes in the browser
 
-- [ ] **Create a link** in Players and check it lands on the clipboard, and that the box warns
-      it cannot be shown again.
-- [ ] **Open it in a private window** — you should see the campaign name before being asked
-      for anything.
-- [ ] **Join as a new player**, and confirm you land on the PC Sheet already logged in with
-      your character on it.
-- [ ] **Open the same link again** — it should say it is spent, with no form.
-- [ ] **Invite into an existing empty seat** and check the seat selector only offers empty
-      ones.
-- [ ] **While logged in as someone else**, open a link: it should offer "join as <you>", and
-      "use a different account" should actually honour the credentials you then type.
-- [ ] **Revoke** an outstanding invite and confirm the link dies.
-- [ ] **Let one expire** (or edit `expires_at`) and check the message reads sensibly.
-- [ ] **Unassign a player**: on a row that has a user, pick "— None —" and Save. The User
-      column should go to `—`. This was impossible before, so it is the one to check.
-- [ ] **The Reassign select should open showing the current user**, not a blank.
-- [ ] **Save should be greyed out** until you change the selection.
-- [ ] **No DM accounts in either user dropdown** — the Add one or the Reassign one.
-- [ ] **If any seat is currently assigned to a DM account**, that row should still show them,
-      marked *(not a player)*, and saving without touching it should be impossible.
-- [ ] **The Players tab header block** — "Create a character" and "Invite a player" should sit
-      side by side in one bordered block with a divider, not stacked.
-- [ ] **Narrow the window** — below the md breakpoint they should stack with a horizontal
-      divider instead of a vertical one, and nothing should overflow sideways.
-- [ ] **With a link showing and invites outstanding**, the right column gets taller than the
-      left — check that looks deliberate rather than broken.
 - [ ] **On a phone** — this is the one screen a player may well open on one.
-
----
-
-## Printing the Journal and the Diary
-
-### Wants your eyes in the browser
-
-The whole point of this one is how it looks on paper, so these need a real print preview.
-
-- [ ] **As a PLAYER, print the Journal** from the PC Sheet tab, and **print your Diary** from
-      the Diary tab. Both buttons should be there at all.
-- [ ] **Search first, then print** — only the matching entries should be on the page, and the
-      header should say what it was filtered by.
-- [ ] **Change Group by, then print** — the printed headings should follow the selector.
-- [ ] **Collapse a group, then print** — it should still print. (Deliberate; say if you want
-      the opposite.)
-- [ ] **Two columns** should look right, and a short note should not be torn across a column
-      or a page.
-- [ ] **A long note** will break across columns — check it still reads sensibly.
-- [ ] **A heading should never be the last thing on a page.**
-- [ ] **A diary with no categories** should print as a plain list, with no "Uncategorised"
-      heading over everything.
-- [ ] **Markdown**: bold, italics, a bullet list (bullets should actually appear) and a
-      blockquote.
-- [ ] **Nothing matching the search** — the page should say so rather than printing blank.
-- [ ] **Block pop-ups** and press Print: you should get a message, not silence.
-- [ ] **As the DM**, print the journal with a DM-only entry in it — it should be marked
-      *DM only* on the paper, since the printout leaves the table.
-- [ ] **The campaign Diary's own book button is unchanged** — it moved to shared plumbing, so
-      check the title page, contents, drop caps and party annex all still come out.
 
 ---
 
@@ -631,8 +574,13 @@ built; tick those straight away.
 
 ## Backstory people → NPCs
 
-- [ ] **Review list** (Manage Campaigns → NPCs → *From the characters' backstories*): every relationship from every sheet is listed once; a name matching an existing NPC is preselected and sorted to the top.
-- [ ] **Link** a relationship to its NPC: on the Char Tree the NPC stays in the NPC row, the relationship's circle gets a green outer ring, and a solid green line joins them. An NPC in several backstories gets a solid line from each character's relationship. A hand-drawn dashed line between the relationship and its own NPC is no longer drawn on top of the solid one.
+- [ ] **Link** a relationship to its NPC: on the Char Tree that person is drawn once, as the NPC in the NPC row — no second circle beside the character — with a solid line from the character in the relation's colour, labelled with the relation. An NPC in several backstories gets a line from each character. Someone hung under another relationship (a mentor's children) gets the line from that parent, NPC to NPC when both are linked. Hovering the NPC lists each backstory it is in. A hand-drawn line that only repeats a link (relationship or its owner to that NPC) is not drawn, and a connection to the relationship now ends on the NPC.
+- [ ] **NPC row as a tree**: an NPC linked as the child of another linked NPC (a mentor's children) sits in the row below, under its parent, joined by a straight line. Nothing in the NPC row overlaps, and the trees are ordered under the characters they belong to.
+- [ ] **Hover to focus**: hovering a line keeps that line and its two ends and dims everything else, with a tooltip naming both ends, the label and whether it is a backstory link, visible or DM only. Hovering a circle keeps it, its lines and the circles at their other ends. Panning clears it, and so does leaving the canvas.
+- [ ] **Char Tree list**: the stats show *📜 N backstory links*, and the cross-connections have a fourth column, *📜 Backstory links* ("character · relation → NPC"), filtered by the people search like the rest.
+- [ ] **Theme switch, no reload**: with the Timeline open, switch Dark → Light → Slate from the Account menu — the timeline's columns and lines follow at once. Same on Manage Campaigns → Char Tree and the PC sheet's relationship graph.
+- [ ] **Three switches for a backstory NPC** (Char Tree → Backstory links, or NPCs → From the characters' backstories): a new link starts hidden — the player's sheet shows only what they wrote. Reveal the link with the NPC still hidden: the player sees the green ring and *a campaign NPC*, no name. Reveal the NPC: the name appears. A DM-only relationship (e.g. a mentor's children) is off the sheet until its link is revealed, then shows read-only — no ✏️ / ×, no *Click to edit* on the graph, *Kept by the DM — read only* in its tooltip. Existing links: every player sees exactly what they did before. *(Verified on a scratch database, including the one-time backfill: 25/25.)*
+- [ ] **Export / import keeps each link's reveal**; an older file gets the old rule — revealed where the NPC was public and the relationship not DM only.
 - [ ] **Make NPC**: creates a hidden NPC marked with a scroll (*from a backstory*), Private info holds "From X's backstory — type". If the name is taken, the error says so and the picker is set to that NPC.
 - [ ] **Keep as backstory**: the row moves to the kept list; *Review again* brings it back.
 - [ ] **As the player**: a link to a hidden NPC is invisible on the sheet; reveal the NPC and the relationship's circle gets the green ring and an NPC line in its tooltip.

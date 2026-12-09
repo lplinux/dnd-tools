@@ -25,10 +25,10 @@ import { renderMd } from './renderMarkdown';
 import { highlightElement } from '@/data/highlight';
 
 export default function Markdown({
-  children, className = '', links = null, onLinkClick, highlight = null,
+  children, className = '', links = null, onLinkClick, highlight = null, breaks = true,
 }) {
   const ref = useRef(null);
-  const html = renderMd(children, links);
+  const html = renderMd(children, links, { breaks });
   const marking = !!highlight?.length;
   // A stable dependency: the array identity changes on every parent render.
   const termKey = marking ? highlight.join('\u0000') : '';

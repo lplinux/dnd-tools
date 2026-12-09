@@ -28,6 +28,8 @@ import StatsSheetFrame from '@/components/StatsSheetFrame';
 import { campaignsApi } from '@/api/campaigns';
 import { useToast } from '@/hooks/useToast';
 import CrossLinkPopover from '@/components/CrossLinkPopover';
+import LinkingTextarea from '@/components/LinkingTextarea';
+import { useCrossLinks } from '@/hooks/useCrossLinks';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import { homebrewApi } from '@/api/homebrew';
 import BackstoryPeoplePanel from './BackstoryPeoplePanel';
@@ -126,6 +128,15 @@ export default function NpcsTab({ npcs, locations = [], campaignId, actions, foc
   // one are different intents, and the edit modal is a poor reader: it is a
   // stack of textareas. The pencil still opens that.
   const [card, setCard] = useState(null);   // { target, at } | null
+  // `[[Name]]` in an NPC's text: typed with suggestions, followed from the card.
+  // An NPC link opens the full row from this tab (your private notes included,
+  // which the link index does not carry); anything else comes from the index.
+  const { targets: linkTargets, index: linkIndex, targetFor } = useCrossLinks(campaignId);
+  const openLink = useCallback(({ kind, id }, e) => {
+    const own = kind === 'npc' ? npcs.find((x) => String(x.id) === String(id)) : null;
+    const hit = own ? { ...own, kind: 'npc' } : targetFor({ kind, id });
+    if (hit) setCard({ target: hit, at: { x: e.clientX, y: e.clientY } });
+  }, [npcs, targetFor]);
   // Arriving from Search on one NPC: the list narrowed to them and their card
   // open, once — the DM can clear the filter like any other.
   const focused = useRef(null);
@@ -303,6 +314,7 @@ export default function NpcsTab({ npcs, locations = [], campaignId, actions, foc
   }
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const setText = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
 
   return (
     <div className="space-y-3">
@@ -330,16 +342,18 @@ export default function NpcsTab({ npcs, locations = [], campaignId, actions, foc
       </p>
 
       {sorted.length > 3 && (
-        <div className="flex flex-col gap-1.5">
+        // One row: the search box takes what the filters leave, within limits,
+        // and only wraps them below on a narrow screen.
+        <div className="flex flex-wrap items-center gap-1.5">
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search NPCs…"
             aria-label="Search NPCs"
-            className={INPUT_CLS}
+            className={`${INPUT_CLS} !w-auto flex-1 min-w-[10rem] max-w-[22rem]`}
           />
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="contents">
             {/* Only offered when there is something to narrow BY. A place
                 filter on a campaign where nobody has a location is a
                 control that can only ever return the same list. */}
@@ -551,16 +565,17 @@ export default function NpcsTab({ npcs, locations = [], campaignId, actions, foc
             </p>
 
             <FormField label="Description">
-              <textarea value={form.description} onChange={set('description')} rows={7} className={INPUT_CLS} />
+              <LinkingTextarea value={form.description} onChange={setText('description')} targets={linkTargets} rows={7} className={INPUT_CLS} />
               <p className="text-text-muted text-[0.7rem] mt-1">
-                Who they are. Players see this once the NPC is revealed.
+                Who they are. Players see this once the NPC is revealed. Type [[ to link a place
+                or NPC — a hidden one stays plain text for players until you reveal it.
               </p>
             </FormField>
 
             {/* Side by side when wide: what the party knows next to what only the DM does. */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
               <FormField label="Public info">
-                <textarea value={form.public_info} onChange={set('public_info')} rows={12} className={INPUT_CLS} />
+                <LinkingTextarea value={form.public_info} onChange={setText('public_info')} targets={linkTargets} rows={12} className={INPUT_CLS} />
                 <p className="text-text-muted text-[0.7rem] mt-1">
                   What the party has learned. Players see this too, on the card — not in the
                   table above, which shows the description only.
@@ -568,7 +583,7 @@ export default function NpcsTab({ npcs, locations = [], campaignId, actions, foc
               </FormField>
 
               <FormField label="Private info">
-                <textarea value={form.private_info} onChange={set('private_info')} rows={12} className={INPUT_CLS} />
+                <LinkingTextarea value={form.private_info} onChange={setText('private_info')} targets={linkTargets} rows={12} className={INPUT_CLS} />
                 <p className="text-text-muted text-[0.7rem] mt-1">
                   Yours alone. Never sent to a player, revealed or not.
                 </p>
@@ -643,6 +658,8 @@ export default function NpcsTab({ npcs, locations = [], campaignId, actions, foc
         target={card?.target ?? null}
         at={card?.at}
         campaignId={campaignId}
+        links={linkIndex}
+        onLinkClick={openLink}
         onClose={() => setCard(null)}
       />
     </div>

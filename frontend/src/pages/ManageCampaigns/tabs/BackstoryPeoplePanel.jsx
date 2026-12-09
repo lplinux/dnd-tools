@@ -15,12 +15,16 @@
  *                       (marked "from a backstory") and link it.
  *   Keep as backstory — reviewed, leave it be; stops being offered.
  *
- * Linking reveals nothing. A player sees the link only once the NPC itself is
- * revealed; until then their sheet shows exactly what they wrote.
+ * Linking reveals nothing. Two eyes, each revealing one thing: the link's
+ * (on a linked row here, and on the Char Tree's Backstory links) reveals the
+ * CONNECTION, "this is a campaign NPC"; the NPC's own (in the table below)
+ * reveals WHO. A DM-only relationship reaches the player only through a
+ * revealed link, and then read-only. Until then their sheet shows exactly
+ * what they wrote.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Link2, Unlink, UserPlus, BookMarked, Undo2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Link2, Unlink, UserPlus, BookMarked, Undo2, Eye, EyeOff } from 'lucide-react';
 
 import { Button, Spinner } from '@/components/ui';
 import { campaignsApi } from '@/api/campaigns';
@@ -98,6 +102,8 @@ export default function BackstoryPeoplePanel({ campaignId, npcs, onNpcsChanged }
   const unlink = (r) => run(r.id,
     () => campaignsApi.updateBackstoryPerson(campaignId, r.id, { npc_id: null }),
     `${r.name} is no longer linked.`);
+  const setLinkRevealed = (r, value) => run(r.id,
+    () => campaignsApi.updateBackstoryPerson(campaignId, r.id, { npc_link_revealed: value }), null);
   const keep = (r, value) => run(r.id,
     () => campaignsApi.updateBackstoryPerson(campaignId, r.id, { backstory_only: value }), null);
   const makeNpc = (r) => run(r.id, async () => {
@@ -138,7 +144,9 @@ export default function BackstoryPeoplePanel({ campaignId, npcs, onNpcsChanged }
             People the players wrote into their backstories. <strong>Link</strong> one to the NPC
             they are, <strong>Make NPC</strong> when they turn up in play (it starts hidden and is
             marked as coming from a backstory), or <strong>keep</strong> them as backstory only.
-            Players see a link only once that NPC is revealed.
+            A link starts hidden: its eye reveals the connection to the player, and the NPC&apos;s
+            own eye reveals who it is. A DM-only relationship reaches the player read-only, once
+            its link is revealed.
           </p>
 
           {review.length > 0 && (
@@ -175,6 +183,18 @@ export default function BackstoryPeoplePanel({ campaignId, npcs, onNpcsChanged }
                 {linked.map((r) => (
                   <PersonRow key={r.id} r={r} busy={busy === r.id}>
                     <span className="text-xs text-text-dim">is <strong className="text-gold">{r.npc_name}</strong></span>
+                    {/* The link reveals the connection; who the NPC is stays
+                        the NPC's own eye, noted beside it. */}
+                    <Button variant="ghost" onClick={() => setLinkRevealed(r, !r.npc_link_revealed)}
+                      title={r.npc_link_revealed ? 'Hide this connection from the player' : 'Reveal this connection to the player'}>
+                      {r.npc_link_revealed ? <><Eye size={11} /> Connection revealed</> : <><EyeOff size={11} /> Connection hidden</>}
+                    </Button>
+                    {r.npc_link_revealed && !r.npc_is_public && (
+                      <span className="text-[0.65rem] text-text-muted"
+                        title="Reveal the NPC in the table below to show the player who it is">
+                        NPC hidden — shown as &quot;a campaign NPC&quot;
+                      </span>
+                    )}
                     <Button variant="ghost" onClick={() => unlink(r)} title={`Unlink ${r.name}`}>
                       <Unlink size={11} /> Unlink
                     </Button>
