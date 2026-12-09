@@ -3,6 +3,7 @@
  *
  * Static data for the Manage Campaigns module.
  */
+import { SIZE_TYPE_KEYS, SIZE_TYPE_LABELS } from '@/components/map/pinIcons';
 
 /** Harptos calendar month definitions */
 export const HARPTOS = [
@@ -25,10 +26,14 @@ export const HARPTOS = [
   { name: 'Nightal',       sd: 336, days: 30, sp: false },
 ];
 
-export const LOCATION_SIZE_TYPES = [
-  'Big','Huge','Inn','Landmark','Medium',
-  'Neighborhood','Post','Region','Small','Village','Other',
-];
+/**
+ * Location size/type choices for the Locations dropdowns, alphabetical with Other last.
+ * Built from the pin icons' list — the one the admin pin defaults use — so a type that
+ * has an icon and a default image can always be picked (Port was missing from a copy).
+ */
+export const LOCATION_SIZE_TYPES = SIZE_TYPE_KEYS
+  .map((k) => SIZE_TYPE_LABELS[k] || k)
+  .sort((a, b) => (a === 'Other') - (b === 'Other') || a.localeCompare(b));
 
 export const TABS = [
   { id: 'players',   label: '👤 Players',   count: true  },
@@ -64,47 +69,5 @@ export const TABS = [
   { id: 'settings',  label: '⚙️ Settings',  count: false },
 ];
 
-// ── Calendar helpers ────────────────────────────────────────────────────────
-
-export function absDay(year, doy) {
-  return (year - 1) * 365 + doy;
-}
-
-export function harptDayToPeriod(doy) {
-  for (const p of HARPTOS) {
-    if (doy >= p.sd && doy < p.sd + p.days) {
-      return { period: p, dayInPeriod: doy - p.sd + 1 };
-    }
-  }
-  return null;
-}
-
-export function doyFromForm(midx, day, calType) {
-  if (calType === 'gregorian') {
-    const months = [31,28,31,30,31,30,31,31,30,31,30,31];
-    return months.slice(0, midx).reduce((s, d) => s + d, 0) + day;
-  }
-  const p = HARPTOS[midx];
-  return p ? p.sd + day - 1 : 1;
-}
-
-export function formatAbsDay(absD, calType) {
-  if (!absD) return '—';
-  const year = Math.floor((absD - 1) / 365) + 1;
-  const doy  = ((absD - 1) % 365) + 1;
-  if (calType === 'gregorian') {
-    const months = [31,28,31,30,31,30,31,31,30,31,30,31];
-    const names  = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-    let rem = doy - 1;
-    for (let i = 0; i < months.length; i++) {
-      if (rem < months[i]) return `${names[i]} ${rem + 1}, ${year}`;
-      rem -= months[i];
-    }
-    return `Day ${doy}, ${year}`;
-  }
-  const info = harptDayToPeriod(doy);
-  if (!info) return `Day ${doy}, Year ${year}`;
-  return info.period.sp
-    ? `${info.period.name}, Year ${year}`
-    : `${info.period.name} ${info.dayInPeriod}, Year ${year}`;
-}
+// Calendar arithmetic lives in `@/data/calendar` only. This file used to keep
+// a second, 1-based copy, and the two disagreed by a day.

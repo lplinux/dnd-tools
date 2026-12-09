@@ -481,26 +481,30 @@ export function useManageCampaigns() {
   }, [currentId, reload, toast]);
 
   // Custom pin image — compressed to a small (~256px) thumbnail since it renders as a
-  // ~26px pin. Returns the stored data URL so the caller can update its preview.
+  // pin (18–44px by type). Returns the stored data URL so the caller can update its preview.
   const uploadLocationImage = useCallback(async (lid, file) => {
     if (file.size > 20 * 1024 * 1024) { toast('File exceeds 20 MB — use a smaller image', 'error'); return null; }
-    const dataUrl = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onerror = () => reject(new Error('Could not read file'));
-      reader.onload = (e) => resolve(e.target.result);
-      reader.readAsDataURL(file);
-    });
-    const compressed = await compressImage(dataUrl, { maxDim: 256, maxBytes: 256 * 1024 });
-    await campaignsApi.setLocationImage(currentId, lid, compressed);
-    setLocations(prev => prev.map(l => (l.id === lid ? { ...l, image_data: compressed } : l)));
-    toast('Location image saved.');
-    return compressed;
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Could not read file'));
+        reader.onload = (e) => resolve(e.target.result);
+        reader.readAsDataURL(file);
+      });
+      const compressed = await compressImage(dataUrl, { maxDim: 256, maxBytes: 256 * 1024, keepAlpha: true });
+      await campaignsApi.setLocationImage(currentId, lid, compressed);
+      setLocations(prev => prev.map(l => (l.id === lid ? { ...l, image_data: compressed } : l)));
+      toast('Location image saved.');
+      return compressed;
+    } catch (e) { toast(e.message || 'Upload failed', 'error'); return null; }
   }, [currentId, toast]);
 
   const clearLocationImage = useCallback(async (lid) => {
-    await campaignsApi.setLocationImage(currentId, lid, null);
-    setLocations(prev => prev.map(l => (l.id === lid ? { ...l, image_data: null } : l)));
-    toast('Location image removed.');
+    try {
+      await campaignsApi.setLocationImage(currentId, lid, null);
+      setLocations(prev => prev.map(l => (l.id === lid ? { ...l, image_data: null } : l)));
+      toast('Location image removed.');
+    } catch (e) { toast(e.message || 'Could not remove the image', 'error'); }
   }, [currentId, toast]);
 
   // Optimistic: flip the one boolean locally (no full refetch → no scroll jump).
@@ -567,7 +571,8 @@ export function useManageCampaigns() {
 
   // ── Meta / today marker ───────────────────────────────────────────────────
   const saveTodayMarker = useCallback(async (absDay) => {
-    await campaignsApi.saveMeta(currentId, { today_marker: absDay ? String(absDay) : null });
+    // `!= null`: day 0 is 1 Hammer of year 1, a real date, not "clear it".
+    await campaignsApi.saveMeta(currentId, { today_marker: absDay != null ? String(absDay) : null });
     const m = await campaignsApi.getMeta(currentId);
     setMeta(m ?? {});
   }, [currentId]);

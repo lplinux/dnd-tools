@@ -15,8 +15,9 @@ import { useMemo, useState } from 'react';
 import {
   pctToSvg, parseWaypoints, resolveWaypoints, isRegion, sameId, computePathDistance, roadDistance, buildRoadPath, fmtTravelTime, SPEEDS,
 } from '@/components/map/geometry';
-import { PinIcon, pinSize, pinLabelStyle, effectivePinImage } from '@/components/map/pinIcons';
+import { PinIcon, pinSize, effectivePinImage } from '@/components/map/pinIcons';
 import { MapLabel } from '@/components/map/MapLabel';
+import { layoutPinLabels, labelAlwaysShown } from '@/components/map/pinLabels';
 import { useCoarsePointer } from '@/hooks/useCoarsePointer';
 
 // Road-network styling by type (solid road, dashed flight/sea).
@@ -53,6 +54,9 @@ export function EditorPaths({ paths, iw, ih, selPath, selectedSection, distances
   const coarse = useCoarsePointer();
   const hitR = (r) => hitRadius(r, coarse);
   const editing = activeTool === 'select'; // section/bend handles only with Select/Move
+  // A road or path name shows only while it is hovered or selected: the plates
+  // are big and crowd the map. On a touchscreen, tapping a road selects it.
+  const [hoverPath, setHoverPath] = useState(null);
   return paths.map((p) => {
     const isRoute = p.kind === 'route';
     if (isRoute && !showRoutes) return null;
@@ -75,8 +79,14 @@ export function EditorPaths({ paths, iw, ih, selPath, selectedSection, distances
     const derived = p.id === 'party' || String(p.id).startsWith('npc_');
     const labelDraggable = sel && editing && !derived && typeof onLabelDown === 'function';
 
+    const showName = sel || sameId(hoverPath, p.id);
+
     return (
-      <g key={p.id} style={{ color }}>
+      <g
+        key={p.id} style={{ color }}
+        onMouseEnter={() => setHoverPath(p.id)}
+        onMouseLeave={() => setHoverPath((h) => (sameId(h, p.id) ? null : h))}
+      >
         {/* Fat transparent hit-line for easier clicking */}
         <path d={road.d} fill="none" stroke="transparent" strokeWidth={14} style={{ cursor: 'pointer' }} onPointerDown={down} />
         <path
@@ -92,7 +102,7 @@ export function EditorPaths({ paths, iw, ih, selPath, selectedSection, distances
           style={{ cursor: 'pointer' }}
           onPointerDown={down}
         />
-        {p.name && (
+        {p.name && showName && (
           <MapLabel
             x={la.x} y={la.y - 6} text={p.name}
             fontSize={9}
@@ -280,49 +290,17 @@ export function RegionPreview({ region, cursor, iw, ih }) {
 }
 
 export function EditorPins({ locations, iw, ih, selLoc, onPinDown, typeImages }) {
-  const [hoverId, setHoverId] = useState(null); // labels hidden except big/huge → show on hover
-  // There is no hover on a touchscreen, so without this every pin except
-  // big/huge is permanently unlabelled on a tablet — an unreadable map.
+  // Names of locations the players can see are always on the map; a hidden
+  // location's name shows on hover, so the DM can tell the two apart at a glance.
+  const [hoverId, setHoverId] = useState(null);
+  // No hover on a touchscreen, so there every name is shown.
   const coarse = useCoarsePointer();
-  // Lay the labels out once per data/size change: each keeps its pin's x, but we
-  // nudge y so labels that share horizontal space don't overlap (auto-declutter).
-  const pins = useMemo(() => {
-    const arr = locations.filter((l) => !isRegion(l)).map((loc) => {
-      const { x, y } = pctToSvg(loc.x, loc.y, iw, ih);
-      const fmt = pinLabelStyle(loc.size_type);
-      const text = fmt.upper ? (loc.name || '').toUpperCase() : (loc.name || '');
-      // Label box ≈ the parchment plate, so de-cluttering keeps plates from overlapping.
-      const w = text.length * fmt.fontSize * (fmt.upper ? 0.82 : 0.62) + fmt.fontSize;
-      const h = fmt.fontSize * 1.7;
-      const labelBase = y + pinSize(loc.icon_scale) / 2 + 6 + fmt.fontSize; // baseline just below the icon
-      return { loc, x, y, fmt, text, w, h, labelBase, labelY: labelBase };
-    });
-    // Vertical separation pass (x fixed → labels stay under their pins).
-    for (let iter = 0; iter < 80; iter++) {
-      let moved = false;
-      for (let i = 0; i < arr.length; i++) {
-        for (let j = i + 1; j < arr.length; j++) {
-          const a = arr[i], b = arr[j];
-          if (Math.abs(a.x - b.x) >= (a.w + b.w) / 2) continue; // no horizontal overlap
-          const dy = b.labelY - a.labelY;
-          const minGap = (a.h + b.h) / 2 + 2;
-          if (Math.abs(dy) >= minGap) continue;
-          const push = (minGap - Math.abs(dy)) / 2 + 0.1;
-          if (dy >= 0) { a.labelY -= push; b.labelY += push; }
-          else { a.labelY += push; b.labelY -= push; }
-          moved = true;
-        }
-      }
-      if (!moved) break;
-    }
-    return arr;
-  }, [locations, iw, ih]);
+  const pins = useMemo(() => layoutPinLabels(locations, iw, ih), [locations, iw, ih]);
 
   return pins.map(({ loc, x, y, fmt, labelBase, labelY }) => {
     const sel = sameId(loc.id, selLoc);
     const shifted = Math.abs(labelY - labelBase) > 6; // pulled away → draw a leader line
-    // Only big/huge names stay on the map; the rest reveal on hover.
-    const showLabel = !!fmt.upper || coarse || sameId(hoverId, loc.id);
+    const showLabel = labelAlwaysShown(loc) || coarse || sameId(hoverId, loc.id);
     return (
       <g
         key={loc.id}
@@ -332,7 +310,7 @@ export function EditorPins({ locations, iw, ih, selLoc, onPinDown, typeImages })
         onMouseLeave={() => setHoverId((h) => (sameId(h, loc.id) ? null : h))}
       >
         {shifted && showLabel && (
-          <line x1={x} y1={y + pinSize(loc.icon_scale) / 2} x2={x} y2={labelY - fmt.fontSize} stroke="var(--border2)" strokeWidth={0.75} opacity={0.55} />
+          <line x1={x} y1={y + pinSize(loc.icon_scale, loc.size_type) / 2} x2={x} y2={labelY - fmt.fontSize} stroke="var(--border2)" strokeWidth={0.75} opacity={0.55} />
         )}
         <PinIcon x={x} y={y} sizeType={loc.size_type} scale={loc.icon_scale} selected={sel} imageUrl={effectivePinImage(loc, typeImages)} />
         {showLabel && (

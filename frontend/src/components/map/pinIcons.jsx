@@ -13,23 +13,20 @@ import {
   Castle, Building2, Building, Home, Tent, BedDouble, Landmark, Anchor, Milestone, MapPin,
 } from 'lucide-react';
 
-/** Icon box size (image-pixel units) at scale = 1. */
-export const BASE_PIN = 26;
-
 // size_type (lowercased) → icon. Unmapped / empty falls back to MapPin.
 const ICON_BY_SIZE = {
-  huge:         Castle,
-  big:          Castle,
-  medium:       Building2,
-  small:        Home,
-  village:      Tent,
+  huge: Castle,
+  big: Castle,
+  medium: Building2,
+  small: Home,
+  village: Tent,
   neighborhood: Building,
-  inn:          BedDouble,
-  landmark:     Landmark,
-  post:         Milestone,
-  port:         Anchor,
-  region:       MapPin,
-  other:        MapPin,
+  inn: BedDouble,
+  landmark: Landmark,
+  post: Milestone,
+  port: Anchor,
+  region: MapPin,
+  other: MapPin,
 };
 
 export function iconForSize(sizeType) {
@@ -54,10 +51,19 @@ export function effectivePinImage(loc, typeImages) {
     || null;
 }
 
-/** Effective on-map pin size for a given per-pin scale (defaults to 1). */
-export function pinSize(scale) {
+/**
+ * Base pin size by size_type, so the settlement hierarchy reads at a glance:
+ * huge > big > medium > small > village, a port at medium size, and everything else
+ * (inn, landmark, post, neighborhood, region, other, none) one size, smaller than a village.
+ */
+export const PIN_BASE_BY_SIZE = { huge: 60, big: 44, medium: 35, port: 35, small: 27, village: 22 };
+export const PIN_BASE_OTHER = 18;
+
+/** Effective on-map pin size: the type's base times the per-pin scale (defaults to 1). */
+export function pinSize(scale, sizeType) {
   const s = Number(scale);
-  return BASE_PIN * (Number.isFinite(s) && s > 0 ? s : 1);
+  const base = PIN_BASE_BY_SIZE[(sizeType || '').toLowerCase()] ?? PIN_BASE_OTHER;
+  return base * (Number.isFinite(s) && s > 0 ? s : 1);
 }
 
 /**
@@ -69,7 +75,7 @@ export function pinLabelStyle(sizeType) {
   const s = (sizeType || '').toLowerCase();
   if (s === 'huge' || s === 'big')
     return { fontSize: 14, fontWeight: 700, letterSpacing: '0.06em', upper: true };
-  if (s === 'medium' || s === 'small')
+  if (s === 'medium' || s === 'port' || s === 'small')
     return { fontSize: 11, fontWeight: 600 };
   if (s === 'village' || s === 'landmark' || s === 'post')
     return { fontSize: 10, fontWeight: 500 };
@@ -82,7 +88,7 @@ export function pinLabelStyle(sizeType) {
  * icon itself is pointer-transparent. Backing opacity is intentionally subtle.
  */
 export function PinIcon({ x, y, sizeType, scale, selected, imageUrl }) {
-  const size = pinSize(scale);
+  const size = pinSize(scale, sizeType);
   const half = size / 2;
   const stroke = selected ? '#e8c96a' : '#7a6030';
   const strokeWidth = selected ? 2 : 1.2;

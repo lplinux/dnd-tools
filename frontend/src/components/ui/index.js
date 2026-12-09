@@ -15,4 +15,5 @@ export { default as CalendarDate, absDayFromParts, partsFromAbsDay } from './Cal
 export { InfoCard, InfoRow }    from './InfoCard';
 export { FIELD_INPUT, FIELD_LABEL } from './ModalField';
 export { default as Markdown }  from './Markdown';
+export { ImageDropZone }         from './ImageDropZone';
 export { renderMd }             from './renderMarkdown';

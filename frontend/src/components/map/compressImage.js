@@ -6,9 +6,11 @@
  * JPEG until under the size limit. Faithful port of the legacy `compressImage`.
  *
  * @param {string} dataUrl  Source image as a data URL (from FileReader).
- * @param {{maxDim?: number, maxBytes?: number}} [opts]  Override the longest-edge /
- *   byte limits. Defaults suit a map background (4096px / 2MB); pass e.g.
- *   `{ maxDim: 256 }` for a small pin thumbnail.
+ * @param {{maxDim?: number, maxBytes?: number, keepAlpha?: boolean}} [opts]  Override
+ *   the longest-edge / byte limits. Defaults suit a map background (4096px / 2MB); pass
+ *   e.g. `{ maxDim: 256 }` for a small pin thumbnail. `keepAlpha` (pins) keeps an image
+ *   that has transparent pixels as PNG, so a token is not flattened onto a black square;
+ *   opaque images still become JPEG, and a PNG over the byte limit falls back to JPEG.
  * @returns {Promise<string>} Compressed data URL.
  */
 
@@ -32,7 +34,13 @@ export function compressImage(dataUrl, opts = {}) {
       const canvas = document.createElement('canvas');
       canvas.width = w;
       canvas.height = h;
-      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, w, h);
+
+      if (opts.keepAlpha && hasTransparency(ctx, w, h)) {
+        const png = canvas.toDataURL('image/png');
+        if (png.length <= maxBytes * BASE64_OVERHEAD) { resolve(png); return; }
+      }
 
       let quality = 0.92;
       let result;
@@ -49,4 +57,11 @@ export function compressImage(dataUrl, opts = {}) {
     };
     img.src = dataUrl;
   });
+}
+
+// Any pixel not fully opaque. Pins are at most a few hundred px, so a full scan is cheap.
+function hasTransparency(ctx, w, h) {
+  const data = ctx.getImageData(0, 0, w, h).data;
+  for (let i = 3; i < data.length; i += 4) if (data[i] < 255) return true;
+  return false;
 }

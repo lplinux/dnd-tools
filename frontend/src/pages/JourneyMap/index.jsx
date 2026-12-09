@@ -51,7 +51,7 @@ export default function JourneyMap() {
   const jm = useJourneyMap();
 
   /*
-   * `?campaign=<id>&map=<id>` — what the globe beside a location in Manage
+   * `?campaign=<id>&map=<id>` — what the map icon beside a location in Manage
    * Campaigns links to, mirroring the Timeline module's own params.
    *
    * Once only. Without the ref this re-runs whenever `jm.maps` changes and
