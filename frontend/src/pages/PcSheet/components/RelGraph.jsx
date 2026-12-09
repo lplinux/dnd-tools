@@ -18,6 +18,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { arrangeAtExtremes } from '@/components/graph/ordering';
 import { usePinch } from '@/hooks/usePinch';
+import { useTheme } from '@/hooks/useTheme';
 
 // ── Constants (match the vanilla version exactly) ─────────────────────────
 const TH      = 88;
@@ -87,8 +88,9 @@ function nodeEl({ r: rel, x, y }, COL, RING, TCOL, onHover, onLeave, onClick) {
         stroke={RING[rt] || RING.Other}
         strokeWidth={1.8} />
       {/* This person is one of the campaign's NPCs — the NPC's green ring.
-          `npc_name` only arrives for a player once that NPC is revealed. */}
-      {rel.npc_name && (
+          For a player: `is_npc` once the link is revealed, `npc_name` once
+          the NPC is too. */}
+      {(rel.npc_name || rel.is_npc) && (
         <circle cx={x} cy={y} r={NR + 3} fill="none" stroke="#7ab050" strokeWidth={1.4} />
       )}
       <text x={x} y={y + 4} textAnchor="middle"
@@ -106,7 +108,10 @@ function nodeEl({ r: rel, x, y }, COL, RING, TCOL, onHover, onLeave, onClick) {
 }
 
 // ── Main component ─────────────────────────────────────────────────────────
-export default function RelGraph({ relationships, crossConnections = [], playerId, charName, onEditRelation }) {
+export default function RelGraph({ relationships, crossConnections = [], playerId, charName, onEditRelation, canEdit = () => true }) {
+  // A relationship the player may only read (kept by the DM) is not clickable
+  // and does not promise "Click to edit".
+  const editable = (rel) => !!onEditRelation && canEdit(rel);
   const [vp,      setVp]      = useState({ scale: 1, ox: 0, oy: 0 });
   const [tooltip, setTooltip] = useState(null);  // { rel, x, y }
   const wrapRef  = useRef(null);
@@ -114,6 +119,9 @@ export default function RelGraph({ relationships, crossConnections = [], playerI
   const boxRef   = useRef(null);              // the graph viewport box (for fit-to-size)
   const layoutRef = useRef({ VW: 1, VH: 1 }); // content bounds, updated each render
   const dragRef  = useRef(null);
+  // Subscribed only so a theme change re-renders: the colours below are read
+  // from the page's CSS variables during render, and nothing else would.
+  useTheme();
 
   // ── Hooks must all run before the empty-state early return below ───────────
   // These three used to sit further down, after `if (!relationships.length)`.
@@ -378,17 +386,35 @@ export default function RelGraph({ relationships, crossConnections = [], playerI
   const selfName = (charName || 'You').split(' ')[0].substring(0, 13);
 
   // ── Pan/zoom ───────────────────────────────────────────────────────────────
+  /*
+   * The pointer is captured only once it has actually moved — a drag, not a
+   * press. Capturing on pointerdown retargeted the click to the <svg>, so a
+   * relationship's own onClick ("Click to edit") never fired.
+   */
+  const DRAG_START = 4;   // px of movement before a press becomes a pan
   function onPointerDown(e) {
     if (e.button !== 0) return;              // was unguarded: right-click panned
     pinch.down(e);
-    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* degrade */ }
-    if (pinch.isPinching()) { dragRef.current = null; return; }
-    dragRef.current = { sx: e.clientX - vp.ox, sy: e.clientY - vp.oy };
+    if (pinch.isPinching()) {
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* degrade */ }
+      dragRef.current = null;
+      return;
+    }
+    dragRef.current = {
+      sx: e.clientX - vp.ox, sy: e.clientY - vp.oy,
+      x0: e.clientX, y0: e.clientY, panning: false,
+    };
   }
   function onPointerMove(e) {
     if (pinch.move(e)) return;               // two fingers: zoom, never pan
-    if (pinch.isPinching() || !dragRef.current) return;
-    setVp(v => ({ ...v, ox: e.clientX - dragRef.current.sx, oy: e.clientY - dragRef.current.sy }));
+    const d = dragRef.current;
+    if (pinch.isPinching() || !d) return;
+    if (!d.panning) {
+      if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < DRAG_START) return;
+      d.panning = true;
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* degrade */ }
+    }
+    setVp(v => ({ ...v, ox: e.clientX - d.sx, oy: e.clientY - d.sy }));
   }
   function onPointerUp(e) {
     pinch.up(e);
@@ -499,7 +525,7 @@ export default function RelGraph({ relationships, crossConnections = [], playerI
               {allNodes.map(n => nodeEl(n, COL, RING, TCOL,
                 (rel, e) => setTooltip({ rel, mx: e.clientX, my: e.clientY }),
                 () => setTooltip(null),
-                onEditRelation ?? (() => {}),
+                (rel) => { if (editable(rel)) onEditRelation(rel); },
               ))}
 
               {/* Cross-connections: dashed edges + external nodes below the graph */}
@@ -589,9 +615,13 @@ export default function RelGraph({ relationships, crossConnections = [], playerI
         }}>
           <strong>{tooltip.rel.name}</strong>
           {tooltip.rel.status_label && <div style={{ color: 'var(--text-dim)' }}>{tooltip.rel.status_label}</div>}
-          {tooltip.rel.npc_name && <div style={{ color: '#9aba70', fontSize: 10 }}>🧟 {tooltip.rel.npc_name}</div>}
+          {(tooltip.rel.npc_name || tooltip.rel.is_npc) && (
+            <div style={{ color: '#9aba70', fontSize: 10 }}>🧟 {tooltip.rel.npc_name || 'A campaign NPC'}</div>
+          )}
           {tooltip.rel.is_dm_only && <div style={{ color: 'var(--text-muted)', fontSize: 10 }}>🔒 DM only</div>}
-          {onEditRelation && <div style={{ color: 'var(--gold)', fontSize: 10, marginTop: 2 }}>Click to edit</div>}
+          {editable(tooltip.rel)
+            ? <div style={{ color: 'var(--gold)', fontSize: 10, marginTop: 2 }}>Click to edit</div>
+            : onEditRelation && <div style={{ color: 'var(--text-muted)', fontSize: 10, marginTop: 2 }}>Kept by the DM — read only</div>}
         </div>
       )}
     </div>

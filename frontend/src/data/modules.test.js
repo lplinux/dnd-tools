@@ -73,8 +73,14 @@ describe('the pages that use it', () => {
   });
 
   it('remembers folded groups without depending on storage', () => {
-    expect(HOME).toMatch(/try \{ localStorage\.setItem\(FOLDED_KEY/);
-    expect(HOME).toMatch(/function readFolded\(\) \{\n {2}try \{/);
+    expect(HOME).toMatch(/try \{ localStorage\.setItem\(prev\.key/);
+    expect(HOME).toMatch(/function readFolded\(key\) \{\n {2}try \{/);
+  });
+
+  it('per account, so the next person on this browser does not inherit them', () => {
+    expect(HOME).toMatch(/const foldedKey = \(user\) => `home-folded-groups:\$\{user\?\.id \?\? 'guest'\}`/);
+    // Re-read when the account changes, not only on mount.
+    expect(HOME).toMatch(/if \(foldedFor\.key !== key\) setFoldedFor\(\{ key, set: readFolded\(key\) \}\)/);
   });
 
   it('the header offers the same groups, except where Back is hidden', () => {

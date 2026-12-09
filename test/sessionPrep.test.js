@@ -1149,6 +1149,12 @@ describe('Still running — the rule itself (lib/sessionThreads.js)', () => {
     }
   });
 
+  it('…and so does a copy filed under What happened there, which keeps its on-going state', () => {
+    const items = [card(1, 25, 'Thread'), card(2, 26, 'Thread', 'on-going', { section: 'outcome' })];
+    expect(titles(items, 26)).toEqual([]);
+    expect(titles(items, 27)).toEqual([]);   // and in every later session
+  });
+
   it('a later copy that lost its ancestors still supersedes ("Prep › Thread" → "Thread")', () => {
     const items = [card(1, 25, 'Prep', 'in-preparation'), card(2, 25, 'Thread', 'on-going', { parent_id: 1 }),
       card(3, 26, 'Thread')];

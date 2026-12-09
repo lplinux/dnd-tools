@@ -34,7 +34,17 @@ export function ThemeProvider({ children }) {
   }, [theme]);
 
   function setTheme(t) {
-    if (THEMES.find((x) => x.id === t)) setThemeState(t);
+    if (!THEMES.find((x) => x.id === t)) return;
+    /*
+     * The attribute goes on NOW, before the re-render, not only in the
+     * effect above. Effects run after render, and components that read the
+     * theme's colours while rendering (the Timeline canvas resolves its CSS
+     * variables in a useMemo keyed on `theme`) would otherwise read the OLD
+     * theme's values — the page changed colour, the timeline did not, until
+     * a reload.
+     */
+    document.documentElement.setAttribute('data-theme', t);
+    setThemeState(t);
   }
 
   return (

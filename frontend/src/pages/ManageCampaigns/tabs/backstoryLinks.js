@@ -6,19 +6,28 @@
  */
 
 /**
- * Draw "this relationship IS that NPC" on the graph.
+ * Fold "this relationship IS that NPC" into the graph.
  *
- * The NPC always keeps its own circle in the NPC row, linked or not: one NPC
- * is often in several characters' backstories at once, and the NPC row is
- * where the DM looks for the campaign's cast. Each linked relationship gets a
- * solid green "same person" line to it, and its own circle carries the NPC's
- * ring (see `npcByRel`).
+ * A linked person is drawn ONCE, as the NPC, in the NPC row — not as a
+ * backstory circle beside the character as well. One NPC is often in several
+ * characters' backstories, and the NPC row is where the DM looks for the
+ * campaign's cast, so that is where they live:
  *
- * A hand-drawn connection between a relationship and the very NPC it is linked
- * to would draw a dashed line on top of the solid one, so it is left out of
- * the drawing. It stays in the connections list, flagged as repeating a link.
+ *   - the linked relationship is dropped from the relationships drawn;
+ *   - it gets a solid line to the NPC from where it hung — its character,
+ *     or, for someone hung under another relationship (`parent_id`: the
+ *     children of a mentor, say), from that parent, which is itself the
+ *     parent's NPC when the parent is linked too. Labelled with the relation
+ *     ("Child"), marked `ownerLink` and carrying `relType`;
+ *   - a connection that ended on the relationship now ends on the NPC;
+ *   - a hand-drawn line that only repeats the link — the relationship, or
+ *     its owner, to that same NPC — is not drawn. It stays in the list below
+ *     the graph, flagged as repeating a backstory link;
+ *   - an UNlinked relationship hung under a linked one keeps its parent:
+ *     `npcByRel` says which NPC circle to hang it from.
  *
- * Returns the connections to draw and, per relationship id, the NPC it is.
+ * Returns the relationships and connections to draw, and per linked
+ * relationship id, the NPC it is.
  */
 export function foldNpcLinks(relationships, npcs, crossConns) {
   const npcById = new Map(npcs.map((n) => [n.id, n]));
@@ -26,17 +35,49 @@ export function foldNpcLinks(relationships, npcs, crossConns) {
   relationships.forEach((r) => {
     if (r.npc_id != null && npcById.has(r.npc_id)) npcByRel.set(r.id, npcById.get(r.npc_id));
   });
-  const linkedTo = (relId) => npcByRel.get(relId)?.id;
-  const isLinkRepeat = (c) =>
-    (c.from_entity_type === 'relationship' && c.to_entity_type === 'npc' && linkedTo(c.from_entity_id) === c.to_entity_id)
-    || (c.to_entity_type === 'relationship' && c.from_entity_type === 'npc' && linkedTo(c.to_entity_id) === c.from_entity_id);
+  if (!npcByRel.size) return { relationships, crossConnections: crossConns, npcByRel };
 
-  const drawn = crossConns.filter((c) => !isLinkRepeat(c));
-  npcByRel.forEach((npc, relId) => drawn.push({
-    id: `same_${relId}`, from_entity_type: 'relationship', from_entity_id: relId,
-    to_entity_type: 'npc', to_entity_id: npc.id, label: '', is_public: true, sameAs: true,
-  }));
-  return { crossConnections: drawn, npcByRel };
+  const relById = new Map(relationships.map((r) => [r.id, r]));
+  // Owner player id → the NPC ids their backstory links reach.
+  const ownerNpcs = new Set();
+  npcByRel.forEach((npc, relId) => ownerNpcs.add(`${relById.get(relId).player_id}:${npc.id}`));
+
+  const end = (type, id) => (type === 'relationship' && npcByRel.has(id)
+    ? ['npc', npcByRel.get(id).id] : [type, id]);
+
+  const drawn = [];
+  crossConns.forEach((c) => {
+    const [ft, fid] = end(c.from_entity_type, c.from_entity_id);
+    const [tt, tid] = end(c.to_entity_type, c.to_entity_id);
+    if (ft === tt && fid === tid) return;                       // relationship → its own NPC
+    const playerNpc = ft === 'player' && tt === 'npc' ? `${fid}:${tid}`
+      : ft === 'npc' && tt === 'player' ? `${tid}:${fid}` : null;
+    if (playerNpc && ownerNpcs.has(playerNpc)) return;           // owner → their linked NPC
+    drawn.push(ft === c.from_entity_type && fid === c.from_entity_id
+      && tt === c.to_entity_type && tid === c.to_entity_id
+      ? c : { ...c, from_entity_type: ft, from_entity_id: fid, to_entity_type: tt, to_entity_id: tid });
+  });
+  npcByRel.forEach((npc, relId) => {
+    const r = relById.get(relId);
+    const parent = r.parent_id != null && relById.get(r.parent_id);
+    const [ft, fid] = parent ? end('relationship', parent.id) : ['player', r.player_id];
+    drawn.push({
+      id: `own_${relId}`, from_entity_type: ft, from_entity_id: fid,
+      to_entity_type: 'npc', to_entity_id: npc.id,
+      label: r.relation_type || '', relType: r.relation_type || 'Other', relName: r.name,
+      // Whether the player has been shown this CONNECTION — the link's own
+      // switch. Who the NPC is stays the NPC's switch; see the server's
+      // relationships GET.
+      is_public: r.npc_link_revealed === true,
+      ownerLink: true,
+    });
+  });
+
+  return {
+    relationships: relationships.filter((r) => !npcByRel.has(r.id)),
+    crossConnections: drawn,
+    npcByRel,
+  };
 }
 
 /**

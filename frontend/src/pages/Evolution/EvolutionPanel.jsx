@@ -51,7 +51,9 @@ function Group({ def, tree, open, onToggle, links, onLinkClick, actions, isOpen,
                      tracking-widest text-[0.65rem] text-gold hover:text-text transition-colors"
         >
           <span>{open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}</span>
-          <span className="flex-1">{def.label}</span>
+          {/* The count beside the name it counts, not at the far end of the
+              bar where the eye has to cross the whole width to pair them. */}
+          <span>{def.label}</span>
           <span className="text-text-muted normal-case tracking-normal">({total})</span>
         </button>
       </div>
@@ -294,6 +296,8 @@ export default function EvolutionPanel({ campaignId, players, initialWho = undef
       </Modal>
 
       <CrossLinkPopover
+        links={index}
+        onLinkClick={openLink}
         target={popover?.target ?? null}
         at={popover?.at}
         campaignId={campaignId}

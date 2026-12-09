@@ -5,7 +5,7 @@
  *
  * - Shows the modules the current user can access as cards, grouped by who
  *   they are for (DM, players, public, admin) — see data/modules.js.
- * - Each group folds away, and stays folded on this browser.
+ * - Each group folds away, and stays folded on this browser for that account.
  * - Unauthenticated users see public modules + a Login button.
  * - Clicking the ℹ️ button fetches and renders the module's README.md.
  * - Login opens a modal; on success the module grid re-renders for the new role.
@@ -44,7 +44,8 @@ function DocsModal({ mod, onClose }) {
       {loading && <div className="flex justify-center py-8"><Spinner /></div>}
       {err     && <p className="text-danger text-sm">{err}</p>}
       {md      && (
-        <Markdown className="text-text-dim text-sm leading-relaxed font-body">{md}</Markdown>
+        // READMEs are hard-wrapped prose: a single newline joins, as in standard markdown.
+        <Markdown breaks={false} className="text-text-dim text-sm leading-relaxed font-body">{md}</Markdown>
       )}
     </Modal>
   );
@@ -176,11 +177,13 @@ function ModuleCard({ mod, onInfo }) {
 // ─────────────────────────────────────────────────────────────────────────────
 // Folded groups — a convenience, so per browser and allowed to be missing
 // ─────────────────────────────────────────────────────────────────────────────
-const FOLDED_KEY = 'home-folded-groups';
+// Per account: a shared browser (the DM's laptop at the table) must not hand
+// one person's folded groups to the next one who logs in.
+const foldedKey = (user) => `home-folded-groups:${user?.id ?? 'guest'}`;
 
-function readFolded() {
+function readFolded(key) {
   try {
-    const v = JSON.parse(localStorage.getItem(FOLDED_KEY) ?? '[]');
+    const v = JSON.parse(localStorage.getItem(key) ?? '[]');
     return new Set(Array.isArray(v) ? v : []);
   } catch {
     return new Set();
@@ -228,13 +231,18 @@ export default function Home() {
   }
 
   const groups = groupsFor(user);
-  const [folded, setFolded] = useState(readFolded);
+  const key = foldedKey(user);
+  const [foldedFor, setFoldedFor] = useState(() => ({ key, set: readFolded(key) }));
+  // Another account logged in on this page: read theirs. Adjusted during
+  // render rather than in an effect, so the old account's folds never flash.
+  if (foldedFor.key !== key) setFoldedFor({ key, set: readFolded(key) });
+  const folded = foldedFor.key === key ? foldedFor.set : readFolded(key);
   function toggleGroup(id) {
-    setFolded((prev) => {
-      const next = new Set(prev);
+    setFoldedFor((prev) => {
+      const next = new Set(prev.set);
       if (next.has(id)) next.delete(id); else next.add(id);
-      try { localStorage.setItem(FOLDED_KEY, JSON.stringify([...next])); } catch { /* private window */ }
-      return next;
+      try { localStorage.setItem(prev.key, JSON.stringify([...next])); } catch { /* private window */ }
+      return { key: prev.key, set: next };
     });
   }
 

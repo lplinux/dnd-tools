@@ -388,8 +388,10 @@
       background: rgba(200, 160, 50, .06)
     }
 .tl-app .btn.gld {
+      /* --gold, not --gold-glow: the glow is a 12-15% wash meant for
+         backgrounds, and as text it left this button all but blank. */
       border-color: var(--gold-dim);
-      color: var(--gold-glow);
+      color: var(--gold);
       background: rgba(200, 160, 50, .08)
     }
 .tl-app .btn.gld:hover {

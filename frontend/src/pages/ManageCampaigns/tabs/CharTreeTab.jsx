@@ -10,7 +10,9 @@
  *   3. Social relationships fanned to the right of each column
  *   4. Child-of-relationship nodes orbit their parent relationship node
  *   5. Only NPCs that appear in at least one cross-connection are shown,
- *      placed below everything, sorted by weighted average X of their peers
+ *      placed below everything, sorted by weighted average X of their peers.
+ *      A backstory relationship linked to an NPC is drawn only as that NPC,
+ *      here, with a solid line from its character (see foldNpcLinks)
  *   6. Global repulsion pass (400 iterations) prevents any two nodes overlapping
  *   7. Viewport scaled + centred on the bounding box
  *
@@ -33,6 +35,7 @@ import { useToast } from '@/hooks/useToast';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import { minCrossingOrder, median } from '@/components/graph/ordering';
 import { usePinch } from '@/hooks/usePinch';
+import { useTheme } from '@/hooks/useTheme';
 import { matchesAll, queryTerms } from '@/data/highlight';
 import { foldNpcLinks, redundantConnectionIds } from './backstoryLinks';
 
@@ -207,16 +210,20 @@ function buildNodes(players, relationships, npcs, crossConns, npcByRel = new Map
   });
 
   // ── Child-of-relationship nodes ─────────────────────────────────────
+  // Hung around their parent. A parent that is a linked NPC is drawn in the
+  // NPC row, which is placed later — so those children wait for the second
+  // call, below the NPC row.
   const childRels = relationships.filter(r => r.parent_id != null);
   const childrenByParent = {};
   childRels.forEach(r => {
     if (!childrenByParent[r.parent_id]) childrenByParent[r.parent_id] = [];
     childrenByParent[r.parent_id].push(r);
   });
-  Object.entries(childrenByParent).forEach(([pid, children]) => {
-    const parentNode = nodes[`r_${pid}`];
+  const placeChildren = (parentKeyOf) => Object.entries(childrenByParent).forEach(([pid, children]) => {
+    const parentKey  = parentKeyOf(Number(pid));
+    const parentNode = parentKey && nodes[parentKey];
     if (!parentNode) return;
-    const playerX  = parentNode.bandCX ?? 0;
+    const playerX  = parentNode.bandCX ?? nodes[`p_${children[0].player_id}`]?.x ?? 0;
     const baseAngle = Math.atan2(parentNode.y, parentNode.x - playerX);
     const spread   = Math.PI / 4;
     const step     = children.length === 1 ? 0 : spread / (children.length - 1);
@@ -230,11 +237,28 @@ function buildNodes(players, relationships, npcs, crossConns, npcByRel = new Map
         label: r.name, type: 'rel',
         relType: r.relation_type,
         isFamily: FAMILY_TYPES.has(r.relation_type),
-        r: NR, bandCX: parentNode.bandCX,
+        r: NR, bandCX: parentNode.bandCX ?? playerX, parentKey,
         tooltip: `${r.name}\nType: ${r.relation_type || 'Other'}\nPlayer: ${r.player_name}`,
       };
     });
   });
+  placeChildren((pid) => (npcByRel.has(pid) ? null : `r_${pid}`));
+
+  // "📜 Aria's uncle (as Old Tam)" — one line per backstory this NPC is in.
+  // The line's other end is the character, or the person they were hung
+  // under ("Old Tam's child").
+  const nameOf = (type, id) => (type === 'player'
+    ? (() => { const p = players.find(pl => pl.player_id === id); return p ? (p.char_name || p.player_name) : 'a character'; })()
+    : type === 'npc' ? npcs.find(n => n.id === id)?.name
+      : relationships.find(r => r.id === id)?.name) ?? '?';
+  const backstoryLines = (npcId) => {
+    const npcName = npcs.find(n => n.id === npcId)?.name;
+    return crossConns
+      .filter(c => c.ownerLink && c.to_entity_id === npcId)
+      .map(c => `\n📜 ${nameOf(c.from_entity_type, c.from_entity_id)}'s ${c.relType.toLowerCase()}`
+        + (c.relName && c.relName !== npcName ? ` (as ${c.relName})` : ''))
+      .join('');
+  };
 
   // ── NPC nodes (only those in cross-connections) ─────────────────────
   const connectedNpcs = npcs.filter(n => connectedNpcIds.has(n.id));
@@ -243,39 +267,91 @@ function buildNodes(players, relationships, npcs, crossConns, npcByRel = new Map
     const bottomY = allYs.length ? Math.max(...allYs) : 0;
     const npcY   = bottomY + TH + 60;
 
-    // Order NPCs by the MEDIAN x of the nodes they connect to. Against a fixed
-    // upper layer the median heuristic minimises crossings of the NPC edges
-    // better than the mean (less skew from one far-off peer).
-    const peerMedianX = (npc) => {
-      const conns = crossConns.filter(c =>
-        (c.from_entity_type === 'npc' && c.from_entity_id === npc.id) ||
-        (c.to_entity_type   === 'npc' && c.to_entity_id   === npc.id)
-      );
-      if (!conns.length) return 0;
-      const xs = conns.map(c => {
-        const otherType = c.from_entity_type === 'npc' ? c.to_entity_type   : c.from_entity_type;
-        const otherId   = c.from_entity_type === 'npc' ? c.to_entity_id     : c.from_entity_id;
-        const prefix    = otherType === 'player' ? 'p' : otherType === 'npc' ? 'n' : 'r';
-        return (nodes[`${prefix}_${otherId}`] || {}).x || 0;
-      });
-      return median(xs);
+    // The NPC row is a tree of its own. A backstory link from one NPC to
+    // another (a mentor's linked children) is a branch: the child goes in the
+    // row below, under its parent. Everyone else is a root in the first row.
+    const connectedIds = new Set(connectedNpcs.map(n => n.id));
+    const kidsOf = new Map();
+    const hasParent = new Set();
+    crossConns.forEach(c => {
+      if (!c.ownerLink || c.from_entity_type !== 'npc') return;
+      const pa = c.from_entity_id, ch = c.to_entity_id;
+      if (pa === ch || !connectedIds.has(pa) || !connectedIds.has(ch) || hasParent.has(ch)) return;
+      hasParent.add(ch);
+      if (!kidsOf.has(pa)) kidsOf.set(pa, []);
+      kidsOf.get(pa).push(ch);
+    });
+    const npcById = new Map(connectedNpcs.map(n => [n.id, n]));
+    kidsOf.forEach(list => list.sort((a, b) => npcById.get(a).name.localeCompare(npcById.get(b).name)));
+
+    // Every NPC in a subtree, each once (a cycle in hand-made data must not loop).
+    const subtree = (id, seen = new Set()) => {
+      if (seen.has(id)) return [];
+      seen.add(id);
+      return [id, ...(kidsOf.get(id) || []).flatMap(k => subtree(k, seen))];
     };
 
-    const sortedNpcs = [...connectedNpcs].sort((a, b) => peerMedianX(a) - peerMedianX(b));
-    const spacing    = Math.max(2 * NR + 12, Math.min(100, 600 / Math.max(sortedNpcs.length, 1)));
-    const totalNpcW  = spacing * (sortedNpcs.length - 1);
+    // Order the trees by the MEDIAN x of what they connect to above. Against a
+    // fixed upper layer the median heuristic minimises crossings better than
+    // the mean (less skew from one far-off peer). NPC peers are not placed
+    // yet, so only the party side counts.
+    const peerMedianX = (rootId) => {
+      const ids = new Set(subtree(rootId));
+      const xs = [];
+      crossConns.forEach(c => {
+        const fromIn = c.from_entity_type === 'npc' && ids.has(c.from_entity_id);
+        const toIn   = c.to_entity_type   === 'npc' && ids.has(c.to_entity_id);
+        if (fromIn === toIn) return;
+        const [ot, oid] = fromIn ? [c.to_entity_type, c.to_entity_id] : [c.from_entity_type, c.from_entity_id];
+        const peer = nodes[`${ot === 'player' ? 'p' : 'r'}_${oid}`];
+        if (peer) xs.push(peer.x);
+      });
+      return xs.length ? median(xs) : 0;
+    };
 
-    sortedNpcs.forEach((n, ni) => {
+    // Each tree is as wide as its leaves; a parent sits over the middle of its
+    // children. Slots are wide enough for a cut-short label.
+    const placed = new Set();
+    const width = (id, seen = new Set()) => {
+      if (seen.has(id)) return 0;
+      seen.add(id);
+      const kids = (kidsOf.get(id) || []).filter(k => !seen.has(k));
+      return Math.max(1, kids.reduce((w, k) => w + width(k, seen), 0));
+    };
+    const layout = [];               // [id, slot, depth]
+    const place = (id, left, depth) => {
+      if (placed.has(id)) return;
+      placed.add(id);
+      const kids = (kidsOf.get(id) || []).filter(k => !placed.has(k));
+      let cur = left;
+      const kidSlots = kids.map(k => { const w = width(k); const at = cur; cur += w; return [k, at, w]; });
+      const w = Math.max(1, cur - left);
+      layout.push([id, left + (w - 1) / 2, depth]);
+      kidSlots.forEach(([k, at]) => place(k, at, depth + 1));
+    };
+    const roots = connectedNpcs.filter(n => !hasParent.has(n.id))
+      .map(n => [n.id, peerMedianX(n.id)])
+      .sort((a, b) => a[1] - b[1]).map(([id]) => id);
+    let slot = 0;
+    roots.forEach(id => { const w = width(id); place(id, slot, 0); slot += w; });
+    // Anything only reachable through a cycle has no root: give it one.
+    connectedNpcs.forEach(n => { if (!placed.has(n.id)) { place(n.id, slot, 0); slot += 1; } });
+
+    const NPC_SLOT = 100;
+    const offset = (slot - 1) * NPC_SLOT / 2;
+    layout.forEach(([id, at, depth]) => {
+      const n = npcById.get(id);
       nodes[`n_${n.id}`] = {
-        x: -totalNpcW / 2 + ni * spacing, y: npcY,
+        x: at * NPC_SLOT - offset, y: npcY + depth * TH,
         label: n.name, type: 'npc', r: NR,
         // Alive is the default and stays unmarked, as in the NPC list.
         life: n.life_state === 'dead' || n.life_state === 'unknown' ? n.life_state : null,
         tooltip: `NPC: ${n.name}${n.life_state === 'dead' ? '\nDead'
-          : n.life_state === 'unknown' ? '\nAlive or dead: unknown' : ''}`,
+          : n.life_state === 'unknown' ? '\nAlive or dead: unknown' : ''}${backstoryLines(n.id)}`,
       };
     });
   }
+  placeChildren((pid) => (npcByRel.has(pid) ? `n_${npcByRel.get(pid).id}` : null));
 
   // ── Global repulsion (prevents overlap) ─────────────────────────────
   const keys = Object.keys(nodes);
@@ -306,16 +382,6 @@ function buildNodes(players, relationships, npcs, crossConns, npcByRel = new Map
     if (!moved) break;
   }
 
-  // A relationship that IS an NPC: its circle carries the NPC's ring and
-  // life badge, and its tooltip says who they are.
-  npcByRel.forEach((npc, relId) => {
-    const node = nodes[`r_${relId}`];
-    if (!node) return;
-    node.npcName = npc.name;
-    node.tooltip = `${node.tooltip || node.label}\n🧟 Is the NPC ${npc.name}`;
-    if (npc.life_state === 'dead' || npc.life_state === 'unknown') node.life = npc.life_state;
-  });
-
   return nodes;
 }
 
@@ -337,7 +403,28 @@ function fitViewport(nodes, W, H) {
 // ─────────────────────────────────────────────────────────────────────────────
 // Draw everything onto the canvas
 // ─────────────────────────────────────────────────────────────────────────────
-function drawAll(canvas, nodes, relationships, crossConns, vp) {
+/** How faint everything outside the hovered node or line is drawn. */
+const DIM = 0.1;
+
+/** Points along a quadratic curve, for hit-testing a line. */
+function quadPts(x1, y1, cx, cy, x2, y2, steps = 16) {
+  const pts = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps, u = 1 - t;
+    pts.push([u * u * x1 + 2 * u * t * cx + t * t * x2, u * u * y1 + 2 * u * t * cy + t * t * y2]);
+  }
+  return pts;
+}
+
+/**
+ * Draws the tree and returns the lines it drew, in screen coordinates, for
+ * hit-testing: [{ key, a, b, pts, tip }], `a`/`b` being node keys.
+ *
+ * `focus` — the node or line under the pointer, `{ kind: 'node'|'edge', key }`
+ * — keeps that line (and its two ends), or that node (and its lines and the
+ * nodes at their other ends), at full strength and dims the rest.
+ */
+function drawAll(canvas, nodes, relationships, crossConns, vp, focus = null) {
   const ctx = canvas.getContext('2d');
   const W   = canvas.width, H = canvas.height;
   ctx.clearRect(0, 0, W, H);
@@ -347,7 +434,7 @@ function drawAll(canvas, nodes, relationships, crossConns, vp) {
     ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--text-dim').trim() || '#a09070';
     ctx.textAlign = 'center';
     ctx.fillText('Add players to see the character tree', W / 2, H / 2);
-    return;
+    return [];
   }
 
   const cs  = getComputedStyle(document.documentElement);
@@ -374,6 +461,147 @@ function drawAll(canvas, nodes, relationships, crossConns, vp) {
   function sy(y) { return y * vp.scale + vp.oy; }
   const sc = vp.scale;
 
+  // ── Collect every line first, so the focus can be worked out before any
+  //    of them is drawn. Each paints itself at the alpha it is given.
+  const edges = [];
+  const playerKeyOf = (n) => Object.keys(nodes).find(k => nodes[k].type === 'player' && nodes[k].bandCX === n.bandCX);
+  // Not for a relative hung under a linked NPC: they sit below the NPC row,
+  // and their line goes to that NPC (the dashed child-of edge).
+  const underNpc = (n) => n.parentKey?.startsWith('n_');
+
+  // Family tree edges (vertical line from the tier up to the player's row)
+  Object.entries(nodes).filter(([, n]) => n.isFamily && n.type === 'rel' && !underNpc(n)).forEach(([k, n]) => {
+    const pk = playerKeyOf(n);
+    if (!pk) return;
+    edges.push({
+      key: `fam_${k}`, a: pk, b: k,
+      pts: [[sx(n.x), sy(n.y)], [sx(n.x), sy(0)]],
+      paint(alpha) {
+        ctx.beginPath();
+        ctx.moveTo(sx(n.x), sy(n.y));
+        ctx.lineTo(sx(n.x), sy(0));
+        ctx.strokeStyle = C.border2;
+        ctx.lineWidth   = 0.8;
+        ctx.globalAlpha = 0.4 * alpha;
+        ctx.stroke();
+      },
+    });
+  });
+
+  // Social edges (Bézier from the player)
+  Object.entries(nodes).filter(([, n]) => !n.isFamily && n.type === 'rel' && !underNpc(n)).forEach(([k, n]) => {
+    const pk = playerKeyOf(n);
+    if (!pk) return;
+    const pn = nodes[pk];
+    const x1 = sx(pn.x), y1 = sy(pn.y), x2 = sx(n.x), y2 = sy(n.y);
+    const cpx = (x1 + x2) / 2;
+    edges.push({
+      key: `soc_${k}`, a: pk, b: k,
+      pts: quadPts(x1, y1, cpx, y1, x2, y2),
+      paint(alpha) {
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.quadraticCurveTo(cpx, y1, x2, y2);
+        ctx.strokeStyle = RING[n.relType] || C.border2;
+        ctx.lineWidth   = 1;
+        ctx.globalAlpha = 0.5 * alpha;
+        ctx.stroke();
+      },
+    });
+  });
+
+  // Child-of-relationship edges (dashed)
+  relationships.filter(r => r.parent_id != null).forEach(r => {
+    const ck     = `r_${r.id}`;
+    const child  = nodes[ck];
+    const parent = child?.parentKey && nodes[child.parentKey];
+    if (!child || !parent) return;
+    edges.push({
+      key: `kid_${ck}`, a: child.parentKey, b: ck,
+      pts: [[sx(parent.x), sy(parent.y)], [sx(child.x), sy(child.y)]],
+      paint(alpha) {
+        ctx.beginPath();
+        ctx.moveTo(sx(parent.x), sy(parent.y));
+        ctx.lineTo(sx(child.x),  sy(child.y));
+        ctx.strokeStyle = RING[r.relation_type] || C.border2;
+        ctx.lineWidth   = 1;
+        ctx.setLineDash([4, 3]);
+        ctx.globalAlpha = 0.5 * alpha;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      },
+    });
+  });
+
+  // Cross-connections, and the backstory links folded in with them
+  const pfx = t => t === 'player' ? 'p' : t === 'npc' ? 'n' : 'r';
+  crossConns.forEach((c, ci) => {
+    const ka = `${pfx(c.from_entity_type)}_${c.from_entity_id}`;
+    const kb = `${pfx(c.to_entity_type)}_${c.to_entity_id}`;
+    const from = nodes[ka], to = nodes[kb];
+    if (!from || !to) return;
+
+    const x1 = sx(from.x), y1 = sy(from.y);
+    const x2 = sx(to.x),   y2 = sy(to.y);
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.sqrt(dx * dx + dy * dy) || 1;
+    // A backstory link between two NPCs is a branch of the NPC tree: straight,
+    // parent above child. Everything else fans: alternate sides and step the
+    // curvature outward so parallel DM links don't stack into one another.
+    const treeBranch = c.ownerLink && from.type === 'npc' && to.type === 'npc';
+    const curv = treeBranch ? 0 : (30 + (ci % 3) * 26) * (ci % 2 === 0 ? 1 : -1);
+    const cpx  = (x1 + x2) / 2 + (-dy / len) * curv;
+    const cpy  = (y1 + y2) / 2 + (dx  / len) * curv;
+    const lx   = (x1 + cpx * 2 + x2) / 4;
+    const ly   = (y1 + cpy * 2 + y2) / 4;
+    const tip  = `${from.label} — ${to.label}${c.label ? `\n${c.label}` : ''}`
+      + (c.ownerLink ? `\n📜 Backstory link${c.is_public ? ' · revealed to the player' : ' · 🔒 not revealed to the player'}`
+        : c.is_public ? '\nVisible to the players' : '\n🔒 DM only');
+
+    edges.push({
+      key: `x_${c.id}`, a: ka, b: kb, tip,
+      pts: quadPts(x1, y1, cpx, cpy, x2, y2),
+      paint(alpha) {
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.quadraticCurveTo(cpx, cpy, x2, y2);
+        // A backstory link — the character's own relation, not a DM
+        // connection: solid, in the relation's colour.
+        ctx.strokeStyle = c.ownerLink ? (RING[c.relType] || RING.Other) : c.is_public ? C.gold : C.red;
+        ctx.lineWidth   = (c.ownerLink ? 1.2 : 1.5) * sc * (alpha === 1 && focus ? 1.6 : 1);
+        ctx.setLineDash(c.ownerLink ? [] : [5, 3]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        if (c.label) {
+          const fs = Math.max(7, Math.round(8 * sc));
+          ctx.font      = `${fs}px Cinzel,serif`;
+          ctx.fillStyle = c.ownerLink ? (TCOL[c.relType] || TCOL.Other) : c.is_public ? C.gold : C.red;
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 2.5;
+          ctx.strokeStyle = 'rgba(0,0,0,.5)';
+          ctx.strokeText(c.label, lx, ly - 4 * sc);
+          ctx.fillText(c.label, lx, ly - 4 * sc);
+        }
+      },
+    });
+  });
+
+  // ── What the focus keeps lit
+  let litEdges = null, litNodes = null;
+  if (focus) {
+    litEdges = new Set();
+    litNodes = new Set();
+    edges.forEach(e => {
+      const on = focus.kind === 'edge' ? e.key === focus.key : (e.a === focus.key || e.b === focus.key);
+      if (on) { litEdges.add(e.key); litNodes.add(e.a); litNodes.add(e.b); }
+    });
+    if (focus.kind === 'node') litNodes.add(focus.key);
+  }
+  const edgeAlpha = (e) => (!litEdges || litEdges.has(e.key) ? 1 : DIM);
+  const nodeAlpha = (k) => (!litNodes || litNodes.has(k) ? 1 : DIM);
+
   // ── Family tier bands ─────────────────────────────────────────────────
   const tierGroups = {};
   Object.values(nodes).filter(n => n.isFamily).forEach(n => {
@@ -381,6 +609,7 @@ function drawAll(canvas, nodes, relationships, crossConns, vp) {
     if (!tierGroups[k]) tierGroups[k] = { y: n.y, nodes: [], cx: n.bandCX };
     tierGroups[k].nodes.push(n);
   });
+  ctx.globalAlpha = focus ? DIM : 1;
   Object.values(tierGroups).forEach(({ y: wy, nodes: tns, cx }) => {
     if (tns.length < 2) return;
     const xs2 = tns.map(n => n.x);
@@ -389,57 +618,6 @@ function drawAll(canvas, nodes, relationships, crossConns, vp) {
     ctx.beginPath();
     ctx.rect(sx(cx - hw), sy(wy - NR - 6), hw * 2 * sc, (2 * NR + 12) * sc);
     ctx.fill();
-  });
-
-  // ── Family tree edges (L-shaped lines) ───────────────────────────────
-  ctx.setLineDash([]);
-  Object.values(nodes).filter(n => n.isFamily && n.type === 'rel').forEach(n => {
-    // Draw vertical line from player to tier level
-    const playerNode = Object.values(nodes).find(p => p.type === 'player' && p.bandCX === n.bandCX);
-    if (!playerNode) return;
-    ctx.beginPath();
-    ctx.moveTo(sx(n.x), sy(n.y));
-    ctx.lineTo(sx(n.x), sy(0));
-    ctx.strokeStyle = C.border2;
-    ctx.lineWidth   = 0.8;
-    ctx.globalAlpha = 0.4;
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-  });
-
-  // ── Social + child-of edges (Bézier) ─────────────────────────────────
-  ctx.setLineDash([]);
-  Object.values(nodes).filter(n => !n.isFamily && n.type === 'rel').forEach(n => {
-    const playerNode = Object.values(nodes).find(p => p.type === 'player' && p.bandCX === n.bandCX);
-    if (!playerNode) return;
-    const x1 = sx(playerNode.x), y1 = sy(playerNode.y);
-    const x2 = sx(n.x),          y2 = sy(n.y);
-    const cpx = (x1 + x2) / 2;
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.quadraticCurveTo(cpx, y1, x2, y2);
-    ctx.strokeStyle = RING[n.relType] || C.border2;
-    ctx.lineWidth   = 1;
-    ctx.globalAlpha = 0.5;
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-  });
-
-  // Child-of-relationship edges (dashed)
-  relationships.filter(r => r.parent_id != null).forEach(r => {
-    const child  = nodes[`r_${r.id}`];
-    const parent = nodes[`r_${r.parent_id}`];
-    if (!child || !parent) return;
-    ctx.beginPath();
-    ctx.moveTo(sx(parent.x), sy(parent.y));
-    ctx.lineTo(sx(child.x),  sy(child.y));
-    ctx.strokeStyle = RING[r.relation_type] || C.border2;
-    ctx.lineWidth   = 1;
-    ctx.setLineDash([4, 3]);
-    ctx.globalAlpha = 0.5;
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-    ctx.setLineDash([]);
   });
 
   // ── NPC separator ─────────────────────────────────────────────────────
@@ -462,51 +640,19 @@ function drawAll(canvas, nodes, relationships, crossConns, vp) {
       ctx.fillText('NPCs', W / 2, sepY - 4);
     }
   }
+  ctx.globalAlpha = 1;
 
-  // ── Cross-connection edges ─────────────────────────────────────────────
-  crossConns.forEach((c, ci) => {
-    const pfx  = t => t === 'player' ? 'p' : t === 'npc' ? 'n' : 'r';
-    const from = nodes[`${pfx(c.from_entity_type)}_${c.from_entity_id}`];
-    const to   = nodes[`${pfx(c.to_entity_type)}_${c.to_entity_id}`];
-    if (!from || !to) return;
-
-    const x1 = sx(from.x), y1 = sy(from.y);
-    const x2 = sx(to.x),   y2 = sy(to.y);
-    const dx = x2 - x1, dy = y2 - y1;
-    const len = Math.sqrt(dx * dx + dy * dy) || 1;
-    // Fan overlapping cross-connections apart: alternate sides and step the
-    // curvature outward so parallel DM links don't stack into one another.
-    const curv = (30 + (ci % 3) * 26) * (ci % 2 === 0 ? 1 : -1);
-    const cpx  = (x1 + x2) / 2 + (-dy / len) * curv;
-    const cpy  = (y1 + y2) / 2 + (dx  / len) * curv;
-    const lx   = (x1 + cpx * 2 + x2) / 4;
-    const ly   = (y1 + cpy * 2 + y2) / 4;
-
-    ctx.beginPath();
-    ctx.moveTo(x1, y1);
-    ctx.quadraticCurveTo(cpx, cpy, x2, y2);
-    // "Same person" — a backstory link, not a DM connection: solid green.
-    ctx.strokeStyle = c.sameAs ? '#7ab050' : c.is_public ? C.gold : C.red;
-    ctx.lineWidth   = 1.5 * sc;
-    ctx.setLineDash(c.sameAs ? [] : [5, 3]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    if (c.label) {
-      const fs = Math.max(7, Math.round(8 * sc));
-      ctx.font      = `${fs}px Cinzel,serif`;
-      ctx.fillStyle = c.is_public ? C.gold : C.red;
-      ctx.textAlign = 'center';
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = 'rgba(0,0,0,.5)';
-      ctx.strokeText(c.label, lx, ly - 4 * sc);
-      ctx.fillText(c.label, lx, ly - 4 * sc);
-    }
+  // ── Lines: the dimmed ones first, so the lit ones sit on top
+  ctx.setLineDash([]);
+  [...edges].sort((p, q) => edgeAlpha(p) - edgeAlpha(q)).forEach(e => {
+    e.paint(edgeAlpha(e));
+    ctx.globalAlpha = 1;
   });
 
   // ── Nodes ─────────────────────────────────────────────────────────────
   ctx.setLineDash([]);
-  Object.values(nodes).forEach(n => {
+  Object.entries(nodes).forEach(([key, n]) => {
+    ctx.globalAlpha = nodeAlpha(key);
     const r = (n.r || NR) * sc;
     ctx.beginPath();
     ctx.arc(sx(n.x), sy(n.y), r, 0, Math.PI * 2);
@@ -527,15 +673,6 @@ function drawAll(canvas, nodes, relationships, crossConns, vp) {
     }
     ctx.fill();
     ctx.stroke();
-    // A relationship that is an NPC: the NPC's green ring around its own.
-    if (n.npcName) {
-      ctx.beginPath();
-      ctx.arc(sx(n.x), sy(n.y), r + 3 * sc, 0, Math.PI * 2);
-      ctx.strokeStyle = '#7ab050';
-      ctx.lineWidth   = 1.5 * sc;
-      ctx.stroke();
-    }
-
     // Life badge on an NPC: a small disc on the circle's upper right, ☠ for
     // dead and ? for unknown — the same two marks the NPC list uses. Drawn
     // on the circle rather than beside the name, so it survives the label
@@ -580,17 +717,42 @@ function drawAll(canvas, nodes, relationships, crossConns, vp) {
     const lbl = n.label.length > 13 ? n.label.slice(0, 12) + '…' : n.label;
     ctx.fillText(lbl, sx(n.x), sy(n.y) + r + 10 * sc);
   });
+  ctx.globalAlpha = 1;
+
+  return edges.map(({ key, a, b, pts, tip }) => ({ key, a, b, pts, tip }));
+}
+
+/** Names are written by players: escape them before they reach innerHTML. */
+function esc(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/** The line nearest the pointer, within a few pixels, or null. */
+function hitEdge(mx, my, edges, tol = 5) {
+  let best = null, bestD = tol * tol;
+  edges.forEach(e => {
+    for (let i = 1; i < e.pts.length; i++) {
+      const [x1, y1] = e.pts[i - 1], [x2, y2] = e.pts[i];
+      const dx = x2 - x1, dy = y2 - y1;
+      const l2 = dx * dx + dy * dy || 1;
+      const t  = Math.max(0, Math.min(1, ((mx - x1) * dx + (my - y1) * dy) / l2));
+      const d  = (mx - x1 - t * dx) ** 2 + (my - y1 - t * dy) ** 2;
+      if (d < bestD) { bestD = d; best = e; }
+    }
+  });
+  return best;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Hit test for tooltip
 // ─────────────────────────────────────────────────────────────────────────────
+/** The node under the pointer, as `[key, node]`, or null. */
 function hitTest(mx, my, nodes, vp) {
-  for (const n of Object.values(nodes)) {
+  for (const [k, n] of Object.entries(nodes)) {
     const sx = n.x * vp.scale + vp.ox;
     const sy = n.y * vp.scale + vp.oy;
     const r  = (n.r || NR) * vp.scale + 4;
-    if ((mx - sx) ** 2 + (my - sy) ** 2 <= r * r) return n;
+    if ((mx - sx) ** 2 + (my - sy) ** 2 <= r * r) return [k, n];
   }
   return null;
 }
@@ -610,6 +772,8 @@ function TreeCanvas({ players, relationships, npcs, crossConnections, hiddenPlay
   const nodesRef   = useRef({});
   const dragRef    = useRef(null);
   const didFitRef  = useRef(false); // fit-to-screen once; keep the user's zoom/pan after
+  const focusRef   = useRef(null);  // the node or line under the pointer
+  const edgesRef   = useRef([]);    // the lines last drawn, for hit-testing
 
   // Drop hidden players (and their relationships + any cross-connection touching
   // them) from the graph so the DM can declutter it.
@@ -625,7 +789,7 @@ function TreeCanvas({ players, relationships, npcs, crossConnections, hiddenPlay
       !ownerHidden(c.from_entity_type, c.from_entity_id) && !ownerHidden(c.to_entity_type, c.to_entity_id)));
     return {
       players: players.filter(p => !hidden.has(p.player_id)),
-      relationships: visRels,
+      relationships: folded.relationships,
       crossConnections: folded.crossConnections,
       npcByRel: folded.npcByRel,
     };
@@ -634,8 +798,14 @@ function TreeCanvas({ players, relationships, npcs, crossConnections, hiddenPlay
   const redraw = useCallback(() => {
     const c = canvasRef.current;
     if (!c) return;
-    drawAll(c, nodesRef.current, vis.relationships, vis.crossConnections, vpRef.current);
+    edgesRef.current = drawAll(c, nodesRef.current, vis.relationships, vis.crossConnections,
+      vpRef.current, focusRef.current);
   }, [vis]);
+
+  // The canvas reads the theme's colours as it draws, so a theme change is
+  // a redraw — nothing else would trigger one until the pointer moved.
+  const { theme } = useTheme();
+  useEffect(() => { redraw(); }, [theme, redraw]);
 
   // Rebuild nodes + fit viewport whenever data changes
   useEffect(() => {
@@ -695,21 +865,35 @@ function TreeCanvas({ players, relationships, npcs, crossConnections, hiddenPlay
       vpRef.current.oy = p.y - dragRef.current.sy;
       redraw();
     }
-    // Tooltip
+    // Hover: a node, else a line near the pointer. Either one lights up with
+    // what it touches and the rest of the tree dims. Not while panning.
+    const hitNode = dragRef.current ? null : hitTest(p.x, p.y, nodesRef.current, vpRef.current);
+    const hitLine = dragRef.current || hitNode ? null : hitEdge(p.x, p.y, edgesRef.current);
+    const focus = hitNode ? { kind: 'node', key: hitNode[0] }
+      : hitLine ? { kind: 'edge', key: hitLine.key } : null;
+    setFocus(focus);
+
     const tt  = tooltipRef.current;
-    const hit = hitTest(p.x, p.y, nodesRef.current, vpRef.current);
+    const tip = hitNode ? (hitNode[1].tooltip || hitNode[1].label) : hitLine?.tip;
     if (tt) {
-      if (hit) {
-        const lines = (hit.tooltip || hit.label).split('\n').filter(Boolean);
+      if (tip) {
+        const lines = tip.split('\n').filter(Boolean);
         tt.style.display = 'block';
         tt.style.left    = (p.x + 14) + 'px';
         tt.style.top     = (p.y + 10) + 'px';
-        tt.innerHTML     = `<strong>${lines[0]}</strong>`
-          + lines.slice(1).map(l => `<span style="display:block;color:var(--text-dim)">${l}</span>`).join('');
+        tt.innerHTML     = `<strong>${esc(lines[0])}</strong>`
+          + lines.slice(1).map(l => `<span style="display:block;color:var(--text-dim)">${esc(l)}</span>`).join('');
       } else {
         tt.style.display = 'none';
       }
     }
+  }
+  /** Redraw only when what is under the pointer changes. */
+  function setFocus(focus) {
+    const cur = focusRef.current;
+    if ((cur?.key ?? null) === (focus?.key ?? null) && cur?.kind === focus?.kind) return;
+    focusRef.current = focus;
+    redraw();
   }
   function onPointerUp(e)  {
     pinch.up(e);
@@ -726,6 +910,7 @@ function TreeCanvas({ players, relationships, npcs, crossConnections, hiddenPlay
   function onMouseLeave() {
     dragRef.current = null;
     if (tooltipRef.current) tooltipRef.current.style.display = 'none';
+    setFocus(null);
   }
 
   /**
@@ -881,6 +1066,46 @@ function ConnRow({ conn, players, relationships, npcs, onEdit, onDelete, onToggl
   );
 }
 
+/**
+ * One backstory link: "Aria · uncle → Old Tam".
+ *
+ * The eye reveals the CONNECTION — that this relationship is a campaign NPC.
+ * Who the NPC is follows the NPC's own eye (NPCs tab), and DM only makes the
+ * relationship read-only for the player; the row says both, so the DM can
+ * read off exactly what the player gets.
+ */
+function LinkRow({ link, onToggle }) {
+  const { rel, npc, ownerName } = link;
+  const revealed = rel.npc_link_revealed === true;
+  const notes = revealed
+    ? [
+      !npc.is_public && 'NPC hidden — the player sees "a campaign NPC", not who',
+      rel.is_dm_only && 'DM only — the player reads it, cannot edit it',
+    ].filter(Boolean)
+    : [rel.is_dm_only ? 'not shown — this relationship is off their sheet' : 'not shown — the player sees only what they wrote'];
+  return (
+    <div className="flex items-start gap-2 py-2 border-b border-border last:border-0">
+      <div className="flex-1 text-xs font-body min-w-0">
+        <span className="text-gold">{ownerName}</span>
+        <span className="text-text-muted mx-1.5">· {rel.relation_type || 'relation'}{rel.name !== npc.name ? ` “${rel.name}”` : ''} →</span>
+        <span className="text-[#9aba70]">{npc.name}</span>
+        {notes.map((n) => (
+          <span key={n} className="block w-fit mt-0.5 text-[0.65rem] border border-border px-1 rounded-sm text-text-muted">
+            🔒 {n}
+          </span>
+        ))}
+      </div>
+      <div className="flex gap-1 flex-shrink-0">
+        <button onClick={() => onToggle(rel)}
+          className="text-text-muted hover:text-gold transition-colors p-1"
+          title={revealed ? 'Hide this connection from the player' : 'Reveal this connection to the player'}>
+          {revealed ? <EyeOff size={12} /> : <Eye size={12} />}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Add / Edit modal
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1017,6 +1242,26 @@ export function CharTreeTab({ campaignId, fill = false }) {
     });
   }, [crossConnections, peopleTerms, players, relationships, npcs]);
   const entityOptions    = buildEntityOptions(players, relationships, npcs);
+  /*
+   * Backstory links, listed beside the cross-connections so their visibility
+   * is managed in the same place. Each one is { rel, npc, ownerName }.
+   */
+  const backstoryLinks = useMemo(() => {
+    const npcById = new Map(npcs.map(n => [n.id, n]));
+    return relationships
+      .filter(r => r.npc_id != null && npcById.has(r.npc_id))
+      .map(r => {
+        const npc = npcById.get(r.npc_id);
+        const p = players.find(pl => pl.player_id === r.player_id);
+        return { rel: r, npc, ownerName: p?.char_name || r.player_name };
+      })
+      .sort((a, b) => a.ownerName.localeCompare(b.ownerName) || a.rel.name.localeCompare(b.rel.name));
+  }, [relationships, npcs, players]);
+  const shownLinks = useMemo(() => (peopleTerms.length
+    ? backstoryLinks.filter(l => matchesAll(
+      [l.ownerName, l.rel.player_name, l.rel.name, l.rel.relation_type, l.npc.name].filter(Boolean).join(' \u0000 '),
+      peopleTerms))
+    : backstoryLinks), [backstoryLinks, peopleTerms]);
   const redundantIds     = useMemo(
     () => redundantConnectionIds(relationships, crossConnections), [relationships, crossConnections]);
 
@@ -1055,6 +1300,22 @@ export function CharTreeTab({ campaignId, fill = false }) {
     } catch (e) {
       flip(); // revert
       toast(`Could not update connection: ${e.message}`, 'error');
+    }
+  }
+
+  // Same optimistic shape as handleToggle, on the relationship's own flag.
+  async function handleLinkToggle(rel) {
+    const next = rel.npc_link_revealed !== true;
+    const set = (v) => setData(d => (d ? {
+      ...d,
+      relationships: (d.relationships ?? []).map(r => (r.id === rel.id ? { ...r, npc_link_revealed: v } : r)),
+    } : d));
+    set(next);
+    try {
+      await campaignsApi.updateBackstoryPerson(campaignId, rel.id, { npc_link_revealed: next });
+    } catch (e) {
+      set(!next);
+      toast(`Could not update the link: ${e.message}`, 'error');
     }
   }
 
@@ -1143,6 +1404,7 @@ export function CharTreeTab({ campaignId, fill = false }) {
           (c.to_entity_type   === 'npc' && c.to_entity_id   === n.id)
         )).length} connected NPCs</span>
         <span>🕸 {crossConnections.length} cross-connections</span>
+        {backstoryLinks.length > 0 && <span>📜 {backstoryLinks.length} backstory links</span>}
       </div>
 
       {/* Cross-connections list */}
@@ -1160,11 +1422,11 @@ export function CharTreeTab({ campaignId, fill = false }) {
             <Plus size={12} className="inline mr-1"/> Add
           </Button>
         </div>
-        {crossConnections.length === 0 ? (
+        {crossConnections.length === 0 && backstoryLinks.length === 0 ? (
           <p className="text-text-dim text-xs italic py-3 text-center">
             No DM cross-connections yet. Link any two entities (players, relationships, NPCs) here.
           </p>
-        ) : shownConns.length === 0 ? (
+        ) : shownConns.length === 0 && shownLinks.length === 0 ? (
           <p className="text-text-dim text-xs italic py-3 text-center">
             No cross-connection matches “{peopleFilter.trim()}”.
           </p>
@@ -1194,10 +1456,24 @@ export function CharTreeTab({ campaignId, fill = false }) {
               </div>
             );
             return (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-x-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-x-6">
                 {column(`👥 Relationship links (${relLinks.length})`, relLinks)}
                 {column(`👤 Player links (${playerLinks.length})`, playerLinks)}
                 {column(`🧟 NPC links (${npcLinks.length})`, npcLinks)}
+                {/* Backstory links: set or removed in NPCs → From the
+                    characters' backstories; shown or hidden from the player
+                    here, like the connections beside them. */}
+                <div>
+                  <div className="font-display text-text-dim uppercase tracking-wider text-[0.65rem] mb-1 pb-1 border-b border-border"
+                    title="A character's relationship that IS a campaign NPC. Link or unlink them in NPCs → From the characters' backstories.">
+                    📜 Backstory links ({shownLinks.length})
+                  </div>
+                  {shownLinks.length === 0
+                    ? <p className="text-text-dim text-xs italic py-2">None.</p>
+                    : shownLinks.map(l => (
+                      <LinkRow key={l.rel.id} link={l} onToggle={handleLinkToggle} />
+                    ))}
+                </div>
               </div>
             );
           })()
