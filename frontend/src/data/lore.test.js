@@ -103,7 +103,7 @@ describe('everywhere else it shows', () => {
   });
 
   it('travels in the bundle, hidden unless the file says otherwise', () => {
-    expect(app).toMatch(/version: 16,/);
+    expect(app).toMatch(/version: 1[6-9],/);
     expect(app).toMatch(/lore: loreRes\.rows\.map/);
     const imp = route("app.post('/api/campaigns/import'");
     expect(imp).toMatch(/loreText\(l\.private_info\), l\.is_public === true\]/);

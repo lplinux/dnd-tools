@@ -419,6 +419,9 @@ Open the **Settings** tab and click **💾 Export Campaign** (under "Export / Ba
 - All Journey Maps — including background image, all pins and region polygons (with per-pin `icon_scale`), `scope_type`/`scope_location_ref`, distances, and paths with waypoints, route type, and dragged name-label positions (`label_x`/`label_y`)
 - **Session prep** — every session (number, title, date, played/prepared) and all of its cards, nested, with their section and state, as a top-level `sessions[]` array. The same shape the `campaign-sessions` file uses, and written by the same code
 - The **campaign backlog** — its cards, nested, with their state, as `pendings[]`
+- **Card labels** — the campaign's whole label list as `labels[]` (`{ group, name }`, no group for a
+  free tag), and each session and backlog card's own `labels`, by name. Import creates any label the
+  campaign lacks, matched without case; import-into never deletes one
 - **Character evolution** — every learning path, teacher and homebrew card, nested, as
   `character_paths[]`. Each top-level card names its character as `player_ref` (none for the party's
   own); sub-cards belong to their card's character and category. Importing into an existing campaign

@@ -15,13 +15,18 @@
  * a session is open offers to move it INTO that session, where it then sits
  * in the record of the night it was used.
  *
+ * Labels (see Labels.jsx) sort it: filter by any of them, or group the
+ * live cards by one group — Type, When — with a "No Type" shelf for the
+ * rest. While either is on, dragging is off, because a drop would land
+ * among siblings that are hidden. The choice is remembered per campaign.
+ *
  * Self-contained, like the panel it sits in: it owns its fetching and its
  * own open/closed set. Backlog ids come from another table, so sharing the
  * session's set would let card 12 here open card 12 there.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, Plus } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, ChevronRight, Plus, Tag } from 'lucide-react';
 
 import { Button, Modal, FormField } from '@/components/ui';
 import { useToast } from '@/hooks/useToast';
@@ -29,7 +34,10 @@ import { flashEntry, ancestorIds } from '@/utils/flashEntry';
 import { useConfirm } from '@/contexts/ConfirmContext';
 import { pendingsApi } from '@/api/pendings';
 import LinkingTextarea from '@/components/LinkingTextarea';
+import { useLabels } from '@/hooks/useLabels';
+import { groupLabels, labelInGroup, matchesLabels } from '@/data/labels';
 import ItemCard from './ItemCard';
+import { LabelChip, LabelManager, LabelPicker } from './Labels';
 import { nest } from './constants';
 
 const INPUT = [
@@ -54,6 +62,20 @@ export default function BacklogPanel({
   const [drag, setDrag] = useState(null);
   // The folded "Done & skipped" line. Shut by default: it is the archive.
   const [showSpent, setShowSpent] = useState(false);
+  const { labels } = useLabels(campaignId);
+  const [managing, setManaging] = useState(false);
+  /*
+   * The view: label ids every shown card must carry, and the group the live
+   * cards are shelved by. Per campaign, in localStorage — it is how this DM
+   * likes to look at this backlog, not a fact about the cards.
+   */
+  const viewKey = `backlog-view:${campaignId}`;
+  const [view, setView] = useState(() => readView(viewKey));
+  useEffect(() => { setView(readView(viewKey)); }, [viewKey]);
+  const saveView = (next) => {
+    setView(next);
+    try { localStorage.setItem(viewKey, JSON.stringify(next)); } catch { /* private mode */ }
+  };
 
   const fail = useCallback((e) => toast(e?.message || String(e), 'error'), [toast]);
 
@@ -79,6 +101,8 @@ export default function BacklogPanel({
     const above = ancestorIds(items, item.id);
     const root = items.find((i) => String(i.id) === String(above[above.length - 1] ?? item.id));
     setOpen(true);
+    // A label filter could be hiding it; grouping cannot, so that stays.
+    setView((v) => ({ ...v, filter: [] }));
     if (root && (root.state === 'done' || root.state === 'skipped')) setShowSpent(true);
     setOpenItems((prev) => { const next = new Set(prev); above.forEach((a) => next.add(a)); return next; });
     flashEntry(`backlog:${item.id}`);
@@ -90,6 +114,26 @@ export default function BacklogPanel({
   const spentState = (i) => i.state === 'done' || i.state === 'skipped';
   const live = tree.filter((i) => !spentState(i));
   const spent = tree.filter(spentState);
+
+  // A remembered id whose label has since been deleted is dropped, or the
+  // filter would hide everything for a reason nobody can see.
+  const known = useMemo(() => new Set(labels.map((l) => l.id)), [labels]);
+  const filter = (view.filter ?? []).filter((id) => known.has(id));
+  const { groups } = groupLabels(labels);
+  const shelf = groups.find((g) => g.name.toLowerCase() === (view.groupBy ?? '').toLowerCase()) ?? null;
+  const sorting = filter.length > 0 || !!shelf;
+  const shownLive = live.filter((i) => matchesLabels(i, filter));
+  const shownSpent = spent.filter((i) => matchesLabels(i, filter));
+  // Shelves in the group's own label order, then the cards with none.
+  const shelves = shelf
+    ? [...shelf.labels.map((l) => ({ key: l.id, label: l,
+        cards: shownLive.filter((i) => labelInGroup(i, shelf.name, labels)?.id === l.id) })),
+      { key: 'none', label: null, cards: shownLive.filter((i) => !labelInGroup(i, shelf.name, labels)) }]
+      .filter((s) => s.cards.length)
+    : null;
+  const toggleFilter = (id) => saveView({
+    ...view, filter: filter.includes(id) ? filter.filter((x) => x !== id) : [...filter, id],
+  });
 
   const isOpen = useCallback((id) => openItems.has(id), [openItems]);
   const toggleItem = useCallback((id) => setOpenItems((prev) => {
@@ -110,9 +154,9 @@ export default function BacklogPanel({
   });
 
   const actions = {
-    addRoot: () => setForm({ title: '', body: '' }),
-    addChild: (parent) => setForm({ parent_id: parent.id, title: '', body: '' }),
-    edit: (item) => setForm({ id: item.id, title: item.title ?? '', body: item.body ?? '' }),
+    addRoot: () => setForm({ title: '', body: '', labels: [] }),
+    addChild: (parent) => setForm({ parent_id: parent.id, title: '', body: '', labels: [] }),
+    edit: (item) => setForm({ id: item.id, title: item.title ?? '', body: item.body ?? '', labels: item.labels ?? [] }),
     setState: async (item, state) => {
       try {
         const { updated = [] } = await pendingsApi.setState(campaignId, item.id, state);
@@ -191,6 +235,21 @@ export default function BacklogPanel({
     } catch (e) { fail(e); } finally { setBusy(false); }
   }
 
+  /*
+   * One root card. `index` is its place among ALL roots, folded ones
+   * included: it is what a drop between two cards sends to the server, and
+   * the server counts every root.
+   */
+  const card = (i) => (
+    <ItemCard
+      key={i.id} item={i} index={tree.indexOf(i)} links={links} onLinkClick={onLinkClick}
+      actions={actions} isOpen={isOpen} onToggle={toggleItem}
+      drag={drag} onDragStart={(it) => setDrag({ id: it.id })}
+      onDragEnd={() => setDrag(null)} onMove={moveItem} entryKind="backlog"
+      labels={labels} canDrag={!sorting}
+    />
+  );
+
   if (!campaignId) return null;
 
   return (
@@ -217,22 +276,51 @@ export default function BacklogPanel({
             Ideas for no session in particular. <strong>→ This session</strong> moves one, sub-cards
             and all, into the session above; <strong>→ Backlog</strong> on a session card sends it back.
           </p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button type="button" onClick={() => setManaging(true)} title="Make and edit labels"
+              className="inline-flex items-center gap-1 text-[0.65rem] font-display uppercase tracking-wider text-text-muted hover:text-gold">
+              <Tag size={11} /> Labels
+            </button>
+            {groups.length > 0 && (
+              <label className="inline-flex items-center gap-1 text-[0.65rem] text-text-muted">
+                Group by
+                <select value={shelf?.name ?? ''} aria-label="Group the backlog by"
+                  onChange={(e) => saveView({ ...view, groupBy: e.target.value })}
+                  className="bg-surface2 border border-border2 text-text text-[0.7rem] rounded-sm px-1 py-0.5">
+                  <option value="">—</option>
+                  {groups.map((g) => <option key={g.name} value={g.name}>{g.name}</option>)}
+                </select>
+              </label>
+            )}
+            {labels.length > 0 && <span className="text-[0.65rem] text-text-muted ml-1">Show:</span>}
+            {labels.map((l) => (
+              <LabelChip key={l.id} label={l} active={filter.includes(l.id)} onClick={() => toggleFilter(l.id)}
+                title={filter.includes(l.id) ? 'Stop filtering by this' : 'Only cards with this'} />
+            ))}
+            {filter.length > 0 && (
+              <button type="button" onClick={() => saveView({ ...view, filter: [] })}
+                className="text-[0.65rem] text-text-muted hover:text-gold underline">clear</button>
+            )}
+          </div>
           {!live.length && (
             <p className="text-text-dim text-sm italic py-2">
               {spent.length ? 'Nothing left to use — everything here is done or skipped.' : 'Nothing here yet.'}
             </p>
           )}
-          {live.map((i) => (
-            <ItemCard
-              // `index` is the card's place among ALL roots, folded ones
-              // included: it is what a drop between two cards sends to
-              // the server, and the server counts every root.
-              key={i.id} item={i} index={tree.indexOf(i)} links={links} onLinkClick={onLinkClick}
-              actions={actions} isOpen={isOpen} onToggle={toggleItem}
-              drag={drag} onDragStart={(it) => setDrag({ id: it.id })}
-              onDragEnd={() => setDrag(null)} onMove={moveItem} entryKind="backlog"
-            />
-          ))}
+          {shelves
+            ? shelves.map((s) => (
+              <div key={s.key} className="flex flex-col gap-1">
+                <div className="flex items-center gap-1.5 text-[0.65rem] font-display uppercase tracking-wider text-text-muted pt-1">
+                  {s.label ? <LabelChip label={s.label} /> : <span className="italic normal-case tracking-normal">No {shelf.name}</span>}
+                  <span>({s.cards.length})</span>
+                </div>
+                {s.cards.map(card)}
+              </div>
+            ))
+            : shownLive.map(card)}
+          {sorting && live.length > 0 && !shownLive.length && (
+            <p className="text-text-dim text-sm italic py-1">No live card has all of those labels.</p>
+          )}
           {drag && (
             <div onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => { e.preventDefault(); moveItem(drag.id, null, tree.length); }}
@@ -248,16 +336,9 @@ export default function BacklogPanel({
               <button type="button" onClick={() => setShowSpent((v) => !v)} aria-expanded={showSpent}
                 className="flex items-center gap-1.5 text-left text-[0.7rem] font-display uppercase tracking-wider text-text-muted hover:text-gold">
                 {showSpent ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-                ✓ Done &amp; skipped ({spent.length})
+                ✓ Done &amp; skipped ({sorting ? `${shownSpent.length} of ${spent.length}` : spent.length})
               </button>
-              {showSpent && spent.map((i) => (
-                <ItemCard
-                  key={i.id} item={i} index={tree.indexOf(i)} links={links} onLinkClick={onLinkClick}
-                  actions={actions} isOpen={isOpen} onToggle={toggleItem}
-                  drag={drag} onDragStart={(it) => setDrag({ id: it.id })}
-                  onDragEnd={() => setDrag(null)} onMove={moveItem} entryKind="backlog"
-                />
-              ))}
+              {showSpent && shownSpent.map(card)}
             </div>
           )}
         </>
@@ -275,6 +356,10 @@ export default function BacklogPanel({
               <input type="text" value={form.title} maxLength={255} className={INPUT} autoFocus
                 onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))} />
             </FormField>
+            <FormField label="Labels">
+              <LabelPicker campaignId={campaignId} labels={labels} value={form.labels}
+                onChange={(ids) => setForm((f) => ({ ...f, labels: ids }))} />
+            </FormField>
             <FormField label="Notes">
               <LinkingTextarea
                 value={form.body}
@@ -291,8 +376,18 @@ export default function BacklogPanel({
           </div>
         )}
       </Modal>
+
+      <LabelManager open={managing} onClose={() => setManaging(false)} campaignId={campaignId} labels={labels} />
     </section>
   );
+}
+
+/** The remembered view, or none. */
+function readView(key) {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) ?? 'null');
+    return { filter: Array.isArray(v?.filter) ? v.filter.map(Number) : [], groupBy: typeof v?.groupBy === 'string' ? v.groupBy : '' };
+  } catch { return { filter: [], groupBy: '' }; }
 }
 
 /** "session 25", or the title when it has no number. */

@@ -7722,10 +7722,11 @@ async function sessionsForExport(campaignId) {
         WHERE campaign_id=$1
         ORDER BY session_no ASC NULLS LAST, session_date ASC NULLS LAST, id ASC`, [campaignId]),
     pool.query(
-      `SELECT id, session_id, parent_id, section, title, body, state
+      `SELECT id, session_id, parent_id, section, title, body, state, labels
          FROM campaign_session_items
         WHERE campaign_id=$1 ORDER BY position ASC, id ASC`, [campaignId]),
   ]);
+  const names = await labelNamesById(campaignId);
 
   // Flat rows → nested, the inverse of what the client does on read. No
   // ids in the output: they mean nothing in the campaign this lands in.
@@ -7740,6 +7741,7 @@ async function sessionsForExport(campaignId) {
       const children = build(sessionId, i.id);
       return {
         section: i.section, title: i.title, body: i.body, state: i.state,
+        ...labelsOut(i.labels, names),
         ...(children.length ? { children } : {}),
       };
     });
@@ -7762,6 +7764,7 @@ async function importSessionList(client, campaignId, userId, sessions) {
   const existing = (await client.query(
     'SELECT id, session_no, title FROM campaign_sessions WHERE campaign_id=$1', [campaignId],
   )).rows;
+  const resolve = await labelResolver(client, campaignId);
 
   /** Depth-first, so a parent row exists before its children reference it. */
   const insertItems = async (sessionId, list, parentId, inherited) => {
@@ -7776,12 +7779,12 @@ async function importSessionList(client, campaignId, userId, sessions) {
         ?? (SESSION_SECTIONS.includes(raw.section) ? raw.section : 'beats');
       const r = await client.query(
         `INSERT INTO campaign_session_items
-           (campaign_id, session_id, parent_id, section, title, body, state, position)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+           (campaign_id, session_id, parent_id, section, title, body, state, position, labels)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
         [campaignId, sessionId, parentId, section,
           journalStr(raw.title, 255), journalStr(raw.body, 50000),
           SESSION_STATES.includes(raw.state) ? raw.state : 'in-preparation',
-          pos],
+          pos, await resolve(raw.labels)],
       );
       pos += 1;
       n += 1;
@@ -7923,7 +7926,7 @@ app.get('/api/campaigns/:campaignId/sessions/:sessionId', requireRole(['dm', 'ad
 
 app.post('/api/campaigns/:campaignId/sessions/:sessionId/items', requireRole(['dm', 'admin']), async (req, res) => {
   const { campaignId, sessionId } = req.params;
-  const { section, parent_id: parentId, title, body, state } = req.body ?? {};
+  const { section, parent_id: parentId, title, body, state, labels } = req.body ?? {};
   if (!SESSION_SECTIONS.includes(section)) return res.status(400).json({ error: 'Unknown section' });
   try {
     if (!await dmOwnsCampaign(campaignId, req.session.userId, req.session.role))
@@ -7949,13 +7952,13 @@ app.post('/api/campaigns/:campaignId/sessions/:sessionId/items', requireRole(['d
     );
     const r = await pool.query(
       `INSERT INTO campaign_session_items
-         (campaign_id, session_id, parent_id, section, title, body, state, position)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+         (campaign_id, session_id, parent_id, section, title, body, state, position, labels)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
       [campaignId, sessionId, parentId || null,
         parent ? parent.section : section,
         journalStr(title, 255), journalStr(body, 50000),
         SESSION_STATES.includes(state) ? state : 'in-preparation',
-        next.rows[0].pos],
+        next.rows[0].pos, (await cleanLabels(pool, campaignId, labels)) ?? []],
     );
     res.json(r.rows[0]);
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -7963,7 +7966,7 @@ app.post('/api/campaigns/:campaignId/sessions/:sessionId/items', requireRole(['d
 
 app.put('/api/campaigns/:campaignId/sessions/:sessionId/items/:itemId', requireRole(['dm', 'admin']), async (req, res) => {
   const { campaignId, itemId } = req.params;
-  const { title, body, state } = req.body ?? {};
+  const { title, body, state, labels } = req.body ?? {};
   try {
     if (!await dmOwnsCampaign(campaignId, req.session.userId, req.session.role))
       return res.status(403).json({ error: 'Access denied' });
@@ -7971,10 +7974,12 @@ app.put('/api/campaigns/:campaignId/sessions/:sessionId/items/:itemId', requireR
       `UPDATE campaign_session_items
           SET title=$1, body=$2,
               state = CASE WHEN $3::text = ANY($4::text[]) THEN $3 ELSE state END,
+              labels = COALESCE($7::int[], labels),
               updated_at = CURRENT_TIMESTAMP
         WHERE id=$5 AND campaign_id=$6 RETURNING *`,
       [journalStr(title, 255), journalStr(body, 50000),
-        state ?? null, SESSION_STATES, itemId, campaignId],
+        state ?? null, SESSION_STATES, itemId, campaignId,
+        await cleanLabels(pool, campaignId, labels)],
     );
     if (!r.rows.length) return res.status(404).json({ error: 'Item not found' });
     res.json(r.rows[0]);
@@ -8408,9 +8413,9 @@ app.post('/api/campaigns/:campaignId/sessions/:sessionId/generate-next', require
       pos[key] = (pos[key] ?? -1) + 1;
       const row = await client.query(
         `INSERT INTO campaign_session_items
-           (campaign_id, session_id, parent_id, section, title, body, state, position)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-        [campaignId, made.id, parent, section, i.title, i.body, i.state, pos[key]],
+           (campaign_id, session_id, parent_id, section, title, body, state, position, labels)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+        [campaignId, made.id, parent, section, i.title, i.body, i.state, pos[key], i.labels ?? []],
       );
       newIdOf.set(i.id, row.rows[0].id);
       sectionOf.set(i.id, section);
@@ -8917,6 +8922,264 @@ app.put('/api/campaigns/:campaignId/homebrew/:entryId/grants/:playerId',
     } catch (e) { res.status(500).json({ error: e.message }); }
   });
 
+// ─── Card labels (backlog and session cards) ─────────────────────────────────
+//
+// See the campaign_labels table. DM-only, like the cards they label.
+
+/** A label or group name: trimmed, at most 40 characters, or null. */
+const labelText = (v) => journalStr(v, 40);
+
+/**
+ * What the starter button adds. Size is deliberately a pair of free tags,
+ * not a group: "big" says something about a card, it is not a shelf to
+ * sort the backlog onto.
+ */
+const LABEL_STARTER = [
+  { grp: 'Type', names: ['Quest', 'Information', 'Encounter', 'Event'] },
+  { grp: 'When', names: ['Anytime', 'Somewhere specific', 'Waits on something'] },
+  { grp: null, names: ['small', 'big'] },
+];
+
+/**
+ * A card's labels as sent by the client, made safe to store: ids of THIS
+ * campaign only, no repeats, and at most one per group (the first wins).
+ * `undefined` / not an array → null, meaning "leave the card's labels as
+ * they are", so an older client that never sends the key cannot wipe them.
+ */
+async function cleanLabels(db, campaignId, raw) {
+  if (!Array.isArray(raw)) return null;
+  const want = [...new Set(raw.map((v) => parseInt(v, 10)).filter(Number.isInteger))];
+  if (!want.length) return [];
+  const r = await db.query(
+    'SELECT id, grp FROM campaign_labels WHERE campaign_id=$1 AND id = ANY($2::int[])',
+    [campaignId, want]);
+  const grpOf = new Map(r.rows.map((x) => [x.id, x.grp]));
+  const groups = new Set();
+  const out = [];
+  for (const id of want) {
+    if (!grpOf.has(id)) continue;
+    const g = grpOf.get(id);
+    if (g != null) {
+      if (groups.has(g.toLowerCase())) continue;
+      groups.add(g.toLowerCase());
+    }
+    out.push(id);
+  }
+  return out;
+}
+
+/** Take deleted labels off every card that had them, in both tables. */
+async function stripLabels(db, campaignId, ids) {
+  if (!ids.length) return;
+  for (const table of ['campaign_pendings', 'campaign_session_items']) {
+    await db.query(
+      `UPDATE ${table}
+          SET labels = ARRAY(SELECT x FROM unnest(labels) x WHERE NOT (x = ANY($2::int[])))
+        WHERE campaign_id=$1 AND labels && $2::int[]`,
+      [campaignId, ids]);
+  }
+}
+
+/** id → { group, name }: how a label travels in a file, by name not id. */
+async function labelNamesById(campaignId) {
+  const r = await pool.query(
+    'SELECT id, grp, name FROM campaign_labels WHERE campaign_id=$1', [campaignId]);
+  return new Map(r.rows.map((x) => [x.id, { group: x.grp, name: x.name }]));
+}
+
+/** A card's label ids as names for a file; omitted when it has none. */
+const labelsOut = (ids, names) => {
+  const list = (ids ?? []).map((id) => names.get(id)).filter(Boolean);
+  return list.length ? { labels: list } : {};
+};
+
+/** Every label of a campaign, in its order, for the campaign bundle. */
+async function labelsForExport(campaignId) {
+  const r = await pool.query(
+    'SELECT grp, name FROM campaign_labels WHERE campaign_id=$1 ORDER BY position ASC, id ASC',
+    [campaignId]);
+  return r.rows.map((x) => ({ group: x.grp, name: x.name }));
+}
+
+/**
+ * For imports: turns a file's `[{ group, name }]` into this campaign's ids,
+ * creating any label it does not have yet (matched without case). Same
+ * one-per-group rule as cleanLabels. Inside the caller's transaction.
+ */
+async function labelResolver(client, campaignId) {
+  const key = (g, n) => `${(g ?? '').toLowerCase()}\u0000${n.toLowerCase()}`;
+  const known = new Map();
+  const rows = (await client.query(
+    'SELECT id, grp, name FROM campaign_labels WHERE campaign_id=$1', [campaignId])).rows;
+  rows.forEach((x) => known.set(key(x.grp, x.name), x));
+  return async (list) => {
+    const out = [];
+    const groups = new Set();
+    for (const l of Array.isArray(list) ? list : []) {
+      const name = labelText(l?.name);
+      if (!name) continue;
+      const grp = labelText(l?.group);
+      if (grp && groups.has(grp.toLowerCase())) continue;
+      let hit = known.get(key(grp, name));
+      if (!hit) {
+        hit = (await client.query(
+          `INSERT INTO campaign_labels (campaign_id, grp, name, position)
+           VALUES ($1, $2, $3,
+                   (SELECT COALESCE(MAX(position), -1) + 1 FROM campaign_labels WHERE campaign_id=$1))
+           RETURNING id, grp, name`, [campaignId, grp, name])).rows[0];
+        known.set(key(grp, name), hit);
+      }
+      if (out.includes(hit.id)) continue;
+      if (grp) groups.add(grp.toLowerCase());
+      out.push(hit.id);
+    }
+    return out;
+  };
+}
+
+/** A file's whole label list, adding what is missing. */
+async function importLabelList(client, campaignId, list) {
+  const resolve = await labelResolver(client, campaignId);
+  // One at a time: the one-per-group rule is for a CARD, not the list.
+  for (const l of Array.isArray(list) ? list : []) await resolve([l]);
+}
+
+const LABEL_LIST_SQL =
+  'SELECT id, grp, name, position FROM campaign_labels WHERE campaign_id=$1 ORDER BY position ASC, id ASC';
+
+app.get('/api/campaigns/:campaignId/labels', requireRole(['dm', 'admin']), async (req, res) => {
+  try {
+    if (!await dmOwnsCampaign(req.params.campaignId, req.session.userId, req.session.role))
+      return res.status(403).json({ error: 'Access denied' });
+    res.json((await pool.query(LABEL_LIST_SQL, [req.params.campaignId])).rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+/** `{ group, name }` — no group makes a free tag. */
+app.post('/api/campaigns/:campaignId/labels', requireRole(['dm', 'admin']), async (req, res) => {
+  const { campaignId } = req.params;
+  const name = labelText(req.body?.name);
+  const grp = labelText(req.body?.group);
+  if (!name) return res.status(400).json({ error: 'A label needs a name' });
+  try {
+    if (!await dmOwnsCampaign(campaignId, req.session.userId, req.session.role))
+      return res.status(403).json({ error: 'Access denied' });
+    const r = await pool.query(
+      `INSERT INTO campaign_labels (campaign_id, grp, name, position)
+       VALUES ($1, $2, $3,
+               (SELECT COALESCE(MAX(position), -1) + 1 FROM campaign_labels WHERE campaign_id=$1))
+       RETURNING id, grp, name, position`, [campaignId, grp, name]);
+    res.json(r.rows[0]);
+  } catch (e) {
+    if (e.code === '23505') return res.status(409).json({ error: 'That label already exists' });
+    res.status(500).json({ error: e.message });
+  }
+});
+
+/** The starter set, adding only what is missing. Returns the whole list. */
+app.post('/api/campaigns/:campaignId/labels/starter', requireRole(['dm', 'admin']), async (req, res) => {
+  const { campaignId } = req.params;
+  try {
+    if (!await dmOwnsCampaign(campaignId, req.session.userId, req.session.role))
+      return res.status(403).json({ error: 'Access denied' });
+    for (const { grp, names } of LABEL_STARTER) {
+      for (const name of names) {
+        await pool.query(
+          `INSERT INTO campaign_labels (campaign_id, grp, name, position)
+           VALUES ($1, $2, $3,
+                   (SELECT COALESCE(MAX(position), -1) + 1 FROM campaign_labels WHERE campaign_id=$1))
+           ON CONFLICT DO NOTHING`, [campaignId, grp, name]);
+      }
+    }
+    res.json((await pool.query(LABEL_LIST_SQL, [campaignId])).rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+/**
+ * Rename a whole group. A group exists only through its labels, so this is
+ * the group's own edit. Merging two groups is refused (409) rather than
+ * done: a card could then hold two labels of one group.
+ */
+app.patch('/api/campaigns/:campaignId/labels/group', requireRole(['dm', 'admin']), async (req, res) => {
+  const { campaignId } = req.params;
+  const from = labelText(req.body?.from);
+  const to = labelText(req.body?.to);
+  if (!from || !to) return res.status(400).json({ error: 'A group needs a name' });
+  try {
+    if (!await dmOwnsCampaign(campaignId, req.session.userId, req.session.role))
+      return res.status(403).json({ error: 'Access denied' });
+    if (from.toLowerCase() !== to.toLowerCase()) {
+      const clash = await pool.query(
+        'SELECT 1 FROM campaign_labels WHERE campaign_id=$1 AND LOWER(grp)=LOWER($2) LIMIT 1',
+        [campaignId, to]);
+      if (clash.rows.length) return res.status(409).json({ error: 'There is already a group with that name' });
+    }
+    await pool.query(
+      'UPDATE campaign_labels SET grp=$3 WHERE campaign_id=$1 AND LOWER(grp)=LOWER($2)',
+      [campaignId, from, to]);
+    res.json((await pool.query(LABEL_LIST_SQL, [campaignId])).rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+/** Delete a whole group, taking its labels off every card. */
+app.delete('/api/campaigns/:campaignId/labels/group', requireRole(['dm', 'admin']), async (req, res) => {
+  const { campaignId } = req.params;
+  const name = labelText(req.query.name);
+  if (!name) return res.status(400).json({ error: 'Which group?' });
+  const client = await pool.connect();
+  try {
+    if (!await dmOwnsCampaign(campaignId, req.session.userId, req.session.role))
+      return res.status(403).json({ error: 'Access denied' });
+    await client.query('BEGIN');
+    const gone = await client.query(
+      'DELETE FROM campaign_labels WHERE campaign_id=$1 AND LOWER(grp)=LOWER($2) RETURNING id',
+      [campaignId, name]);
+    await stripLabels(client, campaignId, gone.rows.map((x) => x.id));
+    await client.query('COMMIT');
+    res.json({ success: true, removed: gone.rows.length });
+  } catch (e) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ error: e.message });
+  } finally { client.release(); }
+});
+
+/** Rename one label. Its group stays: moving it could double up a card's group. */
+app.put('/api/campaigns/:campaignId/labels/:labelId', requireRole(['dm', 'admin']), async (req, res) => {
+  const { campaignId, labelId } = req.params;
+  const name = labelText(req.body?.name);
+  if (!name) return res.status(400).json({ error: 'A label needs a name' });
+  try {
+    if (!await dmOwnsCampaign(campaignId, req.session.userId, req.session.role))
+      return res.status(403).json({ error: 'Access denied' });
+    const r = await pool.query(
+      'UPDATE campaign_labels SET name=$1 WHERE id=$2 AND campaign_id=$3 RETURNING id, grp, name, position',
+      [name, labelId, campaignId]);
+    if (!r.rows.length) return res.status(404).json({ error: 'Label not found' });
+    res.json(r.rows[0]);
+  } catch (e) {
+    if (e.code === '23505') return res.status(409).json({ error: 'That label already exists' });
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.delete('/api/campaigns/:campaignId/labels/:labelId', requireRole(['dm', 'admin']), async (req, res) => {
+  const { campaignId, labelId } = req.params;
+  const client = await pool.connect();
+  try {
+    if (!await dmOwnsCampaign(campaignId, req.session.userId, req.session.role))
+      return res.status(403).json({ error: 'Access denied' });
+    await client.query('BEGIN');
+    const gone = await client.query(
+      'DELETE FROM campaign_labels WHERE id=$1 AND campaign_id=$2 RETURNING id', [labelId, campaignId]);
+    await stripLabels(client, campaignId, gone.rows.map((x) => x.id));
+    await client.query('COMMIT');
+    res.json({ success: true });
+  } catch (e) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ error: e.message });
+  } finally { client.release(); }
+});
+
 // ─── Campaign backlog ("pendings") ───────────────────────────────────────────
 //
 // Things the DM means to use some day — a letter to deliver, an NPC to bring
@@ -8974,7 +9237,7 @@ app.get('/api/campaigns/:campaignId/pendings', requireRole(['dm', 'admin']), asy
 
 app.post('/api/campaigns/:campaignId/pendings', requireRole(['dm', 'admin']), async (req, res) => {
   const { campaignId } = req.params;
-  const { parent_id: parentId, title, body, state } = req.body ?? {};
+  const { parent_id: parentId, title, body, state, labels } = req.body ?? {};
   try {
     if (!await dmOwnsCampaign(campaignId, req.session.userId, req.session.role))
       return res.status(403).json({ error: 'Access denied' });
@@ -8987,10 +9250,11 @@ app.post('/api/campaigns/:campaignId/pendings', requireRole(['dm', 'admin']), as
       [campaignId, parentId || null],
     );
     const r = await pool.query(
-      `INSERT INTO campaign_pendings (campaign_id, parent_id, title, body, state, position)
-       VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+      `INSERT INTO campaign_pendings (campaign_id, parent_id, title, body, state, position, labels)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
       [campaignId, parentId || null, journalStr(title, 255), journalStr(body, 50000),
-        SESSION_STATES.includes(state) ? state : 'in-preparation', next.rows[0].pos],
+        SESSION_STATES.includes(state) ? state : 'in-preparation', next.rows[0].pos,
+        (await cleanLabels(pool, campaignId, labels)) ?? []],
     );
     res.json(r.rows[0]);
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -8998,14 +9262,17 @@ app.post('/api/campaigns/:campaignId/pendings', requireRole(['dm', 'admin']), as
 
 app.put('/api/campaigns/:campaignId/pendings/:itemId', requireRole(['dm', 'admin']), async (req, res) => {
   const { campaignId, itemId } = req.params;
-  const { title, body } = req.body ?? {};
+  const { title, body, labels } = req.body ?? {};
   try {
     if (!await dmOwnsCampaign(campaignId, req.session.userId, req.session.role))
       return res.status(403).json({ error: 'Access denied' });
+    // No `labels` in the body leaves them as they are (cleanLabels → null).
     const r = await pool.query(
-      `UPDATE campaign_pendings SET title=$1, body=$2, updated_at=CURRENT_TIMESTAMP
+      `UPDATE campaign_pendings SET title=$1, body=$2, labels = COALESCE($5::int[], labels),
+              updated_at=CURRENT_TIMESTAMP
         WHERE id=$3 AND campaign_id=$4 RETURNING *`,
-      [journalStr(title, 255), journalStr(body, 50000), itemId, campaignId],
+      [journalStr(title, 255), journalStr(body, 50000), itemId, campaignId,
+        await cleanLabels(pool, campaignId, labels)],
     );
     if (!r.rows.length) return res.status(404).json({ error: 'Item not found' });
     res.json(r.rows[0]);
@@ -9128,11 +9395,12 @@ app.post('/api/campaigns/:campaignId/pendings/:itemId/to-session', requireRole([
     const newId = new Map();
     for (const r of rows) {
       const made = await client.query(
+        // Labels go with it: they are what the card is, not where it is.
         `INSERT INTO campaign_session_items
-           (campaign_id, session_id, parent_id, section, title, body, state, position)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+           (campaign_id, session_id, parent_id, section, title, body, state, position, labels)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
         [campaignId, sessionId, r.depth === 0 ? null : newId.get(r.parent_id), section,
-          r.title, r.body, r.state, r.depth === 0 ? pos : r.position],
+          r.title, r.body, r.state, r.depth === 0 ? pos : r.position, r.labels ?? []],
       );
       newId.set(r.id, made.rows[0].id);
     }
@@ -9171,10 +9439,10 @@ app.post('/api/campaigns/:campaignId/sessions/:sessionId/items/:itemId/to-pendin
     const newId = new Map();
     for (const r of rows) {
       const made = await client.query(
-        `INSERT INTO campaign_pendings (campaign_id, parent_id, title, body, state, position)
-         VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+        `INSERT INTO campaign_pendings (campaign_id, parent_id, title, body, state, position, labels)
+         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
         [campaignId, r.depth === 0 ? null : newId.get(r.parent_id),
-          r.title, r.body, r.state, r.depth === 0 ? pos : r.position],
+          r.title, r.body, r.state, r.depth === 0 ? pos : r.position, r.labels ?? []],
       );
       newId.set(r.id, made.rows[0].id);
     }
@@ -9190,8 +9458,9 @@ app.post('/api/campaigns/:campaignId/sessions/:sessionId/items/:itemId/to-pendin
 /** The backlog, nested and id-free, for the campaign bundle. */
 async function pendingsForExport(campaignId) {
   const r = await pool.query(
-    `SELECT id, parent_id, title, body, state FROM campaign_pendings
+    `SELECT id, parent_id, title, body, state, labels FROM campaign_pendings
       WHERE campaign_id=$1 ORDER BY position ASC, id ASC`, [campaignId]);
+  const names = await labelNamesById(campaignId);
   const kids = new Map();
   for (const i of r.rows) {
     const k = i.parent_id ?? 'root';
@@ -9200,7 +9469,8 @@ async function pendingsForExport(campaignId) {
   }
   const build = (k, depth) => (depth > 50 ? [] : (kids.get(k) ?? []).map((i) => {
     const children = build(i.id, depth + 1);
-    return { title: i.title, body: i.body, state: i.state, ...(children.length ? { children } : {}) };
+    return { title: i.title, body: i.body, state: i.state, ...labelsOut(i.labels, names),
+      ...(children.length ? { children } : {}) };
   }));
   return build('root', 0);
 }
@@ -9208,6 +9478,7 @@ async function pendingsForExport(campaignId) {
 /** Append a nested backlog list to a campaign. Inside the caller's transaction. */
 async function importPendingList(client, campaignId, list) {
   let n = 0;
+  const resolve = await labelResolver(client, campaignId);
   const walk = async (items, parentId, depth) => {
     if (depth > 50) return;
     let pos = (await client.query(
@@ -9217,10 +9488,11 @@ async function importPendingList(client, campaignId, list) {
     for (const raw of items ?? []) {
       if (!raw) continue;
       const r = await client.query(
-        `INSERT INTO campaign_pendings (campaign_id, parent_id, title, body, state, position)
-         VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+        `INSERT INTO campaign_pendings (campaign_id, parent_id, title, body, state, position, labels)
+         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
         [campaignId, parentId, journalStr(raw.title, 255), journalStr(raw.body, 50000),
-          SESSION_STATES.includes(raw.state) ? raw.state : 'in-preparation', pos],
+          SESSION_STATES.includes(raw.state) ? raw.state : 'in-preparation', pos,
+          await resolve(raw.labels)],
       );
       pos += 1; n += 1;
       await walk(raw.children, r.rows[0].id, depth + 1);
@@ -10618,6 +10890,8 @@ app.get('/api/campaigns/:id/export', requireRole(['dm']), async (req, res) => {
     // to move prep BETWEEN campaigns without the players and maps.
     const sessionsOut = await sessionsForExport(id);
     const pendingsOut = await pendingsForExport(id);
+    // The whole label list, so labels no card uses yet survive a restore.
+    const labelsList = await labelsForExport(id);
     // After playerRefById is built — the responses name their player.
     const pathsOut = await pathsForExport(id, playerRefById);
     const surveysOut = await surveysForExport(id, playerRefById);
@@ -10642,7 +10916,8 @@ app.get('/api/campaigns/:id/export', requireRole(['dm']), async (req, res) => {
       // 14: each relationship's `npc_ref` / `backstory_only`, each NPC's `origin`.
       // 15: each relationship's `npc_link_revealed`.
       // 16: `lore` — organizations, factions, gods and the rest.
-      version: 16,
+      // 17: `labels`, and each session and backlog card's own `labels`.
+      version: 17,
       exported_at: new Date().toISOString(),
       type: 'campaign',
       item_cards: cardsOut,
@@ -10704,6 +10979,7 @@ app.get('/api/campaigns/:id/export', requireRole(['dm']), async (req, res) => {
       campaign_diary: diaryRes.rows,
       sessions: sessionsOut,
       pendings: pendingsOut,
+      labels: labelsList,
       character_paths: pathsOut,
       surveys: surveysOut,
     };
@@ -10744,7 +11020,7 @@ function linkRevealedFromBundle(rel, bundleNpcs) {
 app.post('/api/campaigns/import', requireRole(['dm']), async (req, res) => {
   const bundle = req.body;
   if (bundle.type !== 'campaign') return res.status(400).json({ error: 'Not a campaign export file' });
-  const { campaign, players = [], locations = [], npcs = [], lore = [], cross_connections = [], journey_maps = [], dm_timelines = [], party_events = [], campaign_diary = [], campaign_journal = [], sessions = [], surveys = [], pendings = [], character_paths = [] } = bundle;
+  const { campaign, players = [], locations = [], npcs = [], lore = [], cross_connections = [], journey_maps = [], dm_timelines = [], party_events = [], campaign_diary = [], campaign_journal = [], sessions = [], surveys = [], pendings = [], labels = [], character_paths = [] } = bundle;
   if (!campaign?.name || !String(campaign.name).trim()) return res.status(400).json({ error: 'Missing campaign name' });
   const name = String(campaign.name).trim();
   {
@@ -11353,6 +11629,9 @@ app.post('/api/campaigns/import', requireRole(['dm']), async (req, res) => {
      *
      *     An older bundle has no `sessions` key and lands zero of them.
      */
+    // Labels first, in the file's order; the cards below then find them.
+    // A bundle from before version 17 has none, and cards made then none.
+    await importLabelList(client, newId, labels);
     const sessionsIn = await importSessionList(client, newId, req.session.userId, sessions);
     // The backlog beside it. A bundle from before version 11 has none.
     const pendingsIn = await importPendingList(client, newId, pendings);
@@ -11663,6 +11942,9 @@ app.post('/api/campaigns/:campaignId/import-into', requireRole(['dm', 'admin']),
      * replaced whole; the rest are added. Same function, so the two paths
      * cannot drift.
      */
+    // Labels are merged by name, never deleted: the campaign's own may be
+    // on cards this file does not touch.
+    if (Array.isArray(bundle.labels)) await importLabelList(client, cid, bundle.labels);
     if (Array.isArray(bundle.sessions) && bundle.sessions.length) {
       report.sessions = await importSessionList(client, cid, req.session.userId, bundle.sessions);
     }
@@ -13753,6 +14035,42 @@ async function initializeDatabase() {
     await pool.query(`
       ALTER TABLE campaign_npcs ADD CONSTRAINT campaign_npcs_origin_check
         CHECK (origin IN ('campaign','backstory'));
+    `);
+
+    /*
+     * Labels for backlog and session cards.
+     *
+     * A label either belongs to a GROUP (Type, When…) — a card holds at most
+     * one label per group, so grouping the backlog by it puts each card in
+     * one place — or has no group and is a free tag (small, big…), any number
+     * per card.
+     *
+     * A card holds its labels as an id array rather than through a join
+     * table: a card moves between campaign_pendings and campaign_session_items
+     * by being copied row by row, and an array column moves with it for
+     * free. The price is that nothing enforces the ids: every write goes
+     * through cleanLabels(), and deleting a label strips it from both tables
+     * (stripLabels). Reads tolerate an id that is gone.
+     */
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS campaign_labels (
+        id          SERIAL PRIMARY KEY,
+        campaign_id INTEGER NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+        grp         VARCHAR(40),
+        name        VARCHAR(40) NOT NULL,
+        position    INTEGER NOT NULL DEFAULT 0,
+        created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    await pool.query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS campaign_labels_unique
+        ON campaign_labels (campaign_id, LOWER(COALESCE(grp, '')), LOWER(name));
+    `);
+    await pool.query(`
+      ALTER TABLE campaign_pendings ADD COLUMN IF NOT EXISTS labels INTEGER[] NOT NULL DEFAULT '{}';
+    `);
+    await pool.query(`
+      ALTER TABLE campaign_session_items ADD COLUMN IF NOT EXISTS labels INTEGER[] NOT NULL DEFAULT '{}';
     `);
 
     // ── Indexes on the foreign keys we actually filter by ───────────────────

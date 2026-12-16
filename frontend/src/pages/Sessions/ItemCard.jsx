@@ -16,6 +16,7 @@ import { ChevronDown, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
 
 import { Markdown } from '@/components/ui';
 import { STATES, stateOf } from './constants';
+import { LabelChips } from './Labels';
 
 function StateChip({ state, onPick }) {
   const [open, setOpen] = useState(false);
@@ -87,6 +88,11 @@ export default function ItemCard({
   // What Search calls this card — `session` or `backlog` — so a link can
   // find it on the page (utils/flashEntry).
   entryKind = 'session',
+  // The campaign's label list, to show the card's own (ids) as chips.
+  labels = [],
+  // Off while the list is filtered or grouped: a drop there would land
+  // among siblings the DM cannot see.
+  canDrag = true,
 }) {
   const kids = item.children ?? [];
   const [overCard, setOverCard] = useState(false);
@@ -119,7 +125,7 @@ export default function ItemCard({
         onDrop={() => onMove(drag.id, item.parent_id ?? null, index, item.section)} />
       <div
         data-entry={`${entryKind}:${item.id}`}
-        draggable={!readOnly && !locked}
+        draggable={!readOnly && !locked && canDrag}
         onDragStart={(e) => { e.stopPropagation(); onDragStart(item); }}
         onDragEnd={onDragEnd}
         onDragOver={canDrop ? (e) => { e.preventDefault(); e.stopPropagation(); setOverCard(true); } : undefined}
@@ -132,7 +138,7 @@ export default function ItemCard({
         className={`bg-surface2 border rounded-sm p-2.5 mb-2 flex flex-col gap-1.5 transition-colors
                     ${overCard ? 'border-[var(--gold)] bg-[var(--gold-glow)]' : 'border-border hover:border-border2'}
                     ${context ? 'opacity-70' : ''}
-                    ${!readOnly && !locked ? 'cursor-grab active:cursor-grabbing' : ''}`}>
+                    ${!readOnly && !locked && canDrag ? 'cursor-grab active:cursor-grabbing' : ''}`}>
         <div className="flex items-start gap-2 flex-wrap">
           {kids.length > 0 ? (
             <button
@@ -156,6 +162,8 @@ export default function ItemCard({
                 +{kids.length}
               </span>
             )}
+            {/* On the title's own line, so a labelled card is no taller. */}
+            <LabelChips item={item} labels={labels} className="ml-2 align-middle" />
           </strong>
 
           {!stateless && (locked
@@ -206,7 +214,7 @@ export default function ItemCard({
           readOnly={readOnly} locked={locked}
           isOpen={isOpen} onToggle={onToggle}
           drag={drag} onDragStart={onDragStart} onDragEnd={onDragEnd} onMove={onMove}
-          entryKind={entryKind}
+          entryKind={entryKind} labels={labels} canDrag={canDrag}
         />
       ))}
       {/* The tail of this card's own child list, so something can be dropped

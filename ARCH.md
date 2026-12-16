@@ -224,6 +224,14 @@ would drop out of some and leak into others. A card moves between the two **whol
 move** — `→ This session` and `→ Backlog` copy the subtree and delete the original in one
 transaction — so a used idea leaves the backlog. *What happened* cannot be sent there.
 
+**Card labels** (`campaign_labels`) belong to a group (a card holds one per group) or to none (a
+free tag, any number). Both card tables hold them as a `labels INTEGER[]` column, not a join table,
+so the subtree copy above carries them for free — to a session, back, and through *Generate next*.
+Nothing enforces those ids, so every write goes through `cleanLabels()` (this campaign's ids, one
+per group; a body without `labels` leaves them alone) and a deleted label is stripped from both
+tables by `stripLabels()`. Files carry labels by name. Routes: `GET/POST /labels`,
+`POST /labels/starter`, `PUT/DELETE /labels/:id`, `PATCH/DELETE /labels/group`.
+
 **A child's section is always its parent's.** Enforced on create, on import and on move — a
 card whose section disagreed with its parent's would appear in neither and be unreachable.
 Moving a card to another section therefore rewrites the whole subtree, in one bounded
