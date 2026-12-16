@@ -7,6 +7,13 @@ Longer write-ups of these entries are in this file's git history.
 
 ## [Unreleased]
 
+- Relationships (PC Sheet, NPC cards, Char Tree, timeline actors) name a character by its sheet Name, not the seat it was set up under.
+- Lore: a new Manage Campaigns tab for organizations, factions, gods, groups, events and items — `[[linkable]]`, searchable, revealed to players when you choose, exported with the campaign; a dashed `[[name]]` can be turned into one from its card.
+- Link cards keep a trail: a link or mention opened from a card is a step in the same card, with ← Back; cards from Search open centred, and keyboard-opened ones beside the link.
+- Cards opened from a `[[link]]` list where it is mentioned, readable in place; a `[[Name]]` with no record (an organization, a misspelling) shows dashed and opens its own mentions card. DM only.
+- Locations: the visibility toggle and map icon sit in their own first column, before the name.
+- Campaign Links: each section folds away from its heading, and stays folded.
+- Opening a page in a tab left open across an update reloads to the new version instead of failing.
 - PC Sheet → DM Notes: the DM can edit a saved note.
 - Campaign Links: a place's card now lists who is there (it was always empty).
 - Locations: search results keep the map icon, card and buttons, and line up with the header.

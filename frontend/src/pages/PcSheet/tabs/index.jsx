@@ -590,8 +590,8 @@ export function DmNotesTab({ notes: rawNotes, isDM = true, campaignId, actions }
   // plain text for them until the DM reveals them.
   const { targets, index, targetFor } = useCrossLinks(campaignId);
   const [popover, setPopover] = useState(null);
-  const openLink = useCallback(({ kind, id }, e) => {
-    const hit = targetFor({ kind, id });
+  const openLink = useCallback(({ kind, id, name }, e) => {
+    const hit = targetFor({ kind, id, name });
     if (hit) setPopover({ target: hit, at: { x: e.clientX, y: e.clientY } });
   }, [targetFor]);
   const [content,  setContent]  = useState('');

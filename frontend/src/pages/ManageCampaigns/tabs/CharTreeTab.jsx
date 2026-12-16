@@ -977,14 +977,21 @@ function TreeCanvas({ players, relationships, npcs, crossConnections, hiddenPlay
 // ─────────────────────────────────────────────────────────────────────────────
 // Entity label helpers
 // ─────────────────────────────────────────────────────────────────────────────
+/**
+ * What the table calls a seat: the sheet's Name, else the seat's own label.
+ * Seats are named once at set-up and never renamed, so the seat name is the
+ * fallback and the tooltip, never the headline.
+ */
+const seatName = (x) => x?.char_name || x?.player_name || '';
+
 function getEntityLabel(type, id, players, relationships, npcs) {
   if (type === 'player') {
     const p = players.find(x => x.player_id === id);
-    return p ? `👤 ${p.player_name}` : `Player #${id}`;
+    return p ? `👤 ${seatName(p)}` : `Player #${id}`;
   }
   if (type === 'relationship') {
     const r = relationships.find(x => x.id === id);
-    return r ? `↳ ${r.player_name}: ${r.name}` : `Rel #${id}`;
+    return r ? `↳ ${seatName(r)}: ${r.name}` : `Rel #${id}`;
   }
   if (type === 'npc') {
     const n = npcs.find(x => x.id === id);
@@ -995,8 +1002,8 @@ function getEntityLabel(type, id, players, relationships, npcs) {
 
 /** Bare name (no emoji) for a cross-connection endpoint — used for sorting. */
 function entityName(type, id, players, relationships, npcs) {
-  if (type === 'player') return players.find(x => x.player_id === id)?.player_name || `Player #${id}`;
-  if (type === 'relationship') { const r = relationships.find(x => x.id === id); return r ? `${r.player_name}: ${r.name}` : `Rel #${id}`; }
+  if (type === 'player') return seatName(players.find(x => x.player_id === id)) || `Player #${id}`;
+  if (type === 'relationship') { const r = relationships.find(x => x.id === id); return r ? `${seatName(r)}: ${r.name}` : `Rel #${id}`; }
   if (type === 'npc') return npcs.find(x => x.id === id)?.name || `NPC #${id}`;
   return `${type} #${id}`;
 }
@@ -1004,7 +1011,7 @@ function entityName(type, id, players, relationships, npcs) {
 function buildEntityOptions(players, relationships, npcs) {
   const opts = [];
   players.forEach(p =>
-    opts.push({ key: `p_${p.player_id}`, label: `👤 ${p.player_name}` })
+    opts.push({ key: `p_${p.player_id}`, label: `👤 ${seatName(p)}` })
   );
   const byPlayer = {};
   relationships.forEach(r => {
@@ -1013,7 +1020,7 @@ function buildEntityOptions(players, relationships, npcs) {
   });
   Object.values(byPlayer).forEach(rels =>
     rels.forEach(r =>
-      opts.push({ key: `r_${r.id}`, label: `  ↳ ${r.player_name}: ${r.name} (${r.relation_type || 'rel'})` })
+      opts.push({ key: `r_${r.id}`, label: `  ↳ ${seatName(r)}: ${r.name} (${r.relation_type || 'rel'})` })
     )
   );
   npcs.forEach(n =>
@@ -1227,7 +1234,7 @@ export function CharTreeTab({ campaignId, fill = false }) {
    */
   const peopleTerms = useMemo(() => queryTerms(peopleFilter), [peopleFilter]);
   const shownPlayers = useMemo(
-    () => players.filter((p) => matchesAll(p.player_name, peopleTerms)),
+    () => players.filter((p) => matchesAll([p.char_name, p.player_name].filter(Boolean).join(' \u0000 '), peopleTerms)),
     [players, peopleTerms],
   );
   const shownConns = useMemo(() => {
@@ -1377,7 +1384,7 @@ export function CharTreeTab({ campaignId, fill = false }) {
                 className={`inline-flex items-center gap-1.5 rounded-sm border border-border bg-surface2 px-2 py-1 text-xs font-body hover:border-gold ${hidden ? 'opacity-45 line-through' : 'text-text'}`}
               >
                 {hidden ? <EyeOff size={12} /> : <Eye size={12} />}
-                ⚔️ {p.player_name}
+                ⚔️ {seatName(p)}
               </button>
             );
           })}

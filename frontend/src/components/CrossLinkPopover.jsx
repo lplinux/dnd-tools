@@ -32,17 +32,30 @@ import { createPortal } from 'react-dom';
 import { Skull, CircleHelp } from 'lucide-react';
 
 import { Button, Markdown } from '@/components/ui';
+import SearchResultDetail from '@/components/SearchResultDetail';
+import { queryTerms } from '@/data/highlight';
 import SpellCard from '@/components/SpellCard';
 import StatBlockCard from '@/components/StatBlockCard';
 import { spellFromHomebrew } from '@/data/homebrew';
 import { placeCard } from '@/data/placeCard';
 import { campaignsApi } from '@/api/campaigns';
+import { useNavigate } from 'react-router-dom';
+import { useToast } from '@/hooks/useToast';
+import { announceLinkTargetsChanged, loreKind } from '@/data/lore';
 
 /**
  * Dead or unknown, beside the name. Mirrors the NPC list's marker, and
  * only ever renders for a DM — `life_state` is withheld from players.
  */
-const ICON = { npc: '🧟', location: '📍', spell: '✨', creature: '🐉' };
+const ICON = { npc: '🧟', location: '📍', lore: '📚', spell: '✨', creature: '🐉', name: '🏷' };
+// A mention's source, as Search names its groups.
+const SOURCE_ICON = {
+  journal: '📖', diary: '📔', 'player-diary': '📔', location: '📍',
+  npc: '🧟', event: '📜', character: '🧝', 'dm-note': '📝', item: '🎴',
+  homebrew: '🧪', session: '🗓', backlog: '📌', evolution: '🌱', connection: '🔗', lore: '📚',
+};
+/** Kinds the mentions route can narrow to — and leave the thing's own row out of. */
+const MENTION_KINDS = new Set(['npc', 'location', 'spell', 'creature', 'lore']);
 // The far end of an NPC's relationship: a party member, another NPC, or a
 // character's relative from the Char Tree.
 const OTHER_ICON = { player: '🙂', npc: '🧟', relationship: '👪' };
@@ -55,7 +68,7 @@ const LIFE = {
 
 /**
  * @param {{kind:string,id:number,name:string,description?:string}|null} target
- * @param {{x:number,y:number}} at        where the link was clicked
+ * @param {{x:number,y:number}|null} at   where it was opened from; null centres it
  * @param {string|null} mapPath           public map URL, when one is shared
  * @param {Function} [onMap]              open this location's map in the app
  */
@@ -64,27 +77,97 @@ const LIFE = {
  * opener, so `[[Name]]` inside an NPC's or place's own text links onward and
  * opens that card here instead. Without them those names are plain text.
  */
-export default function CrossLinkPopover({ target, at, campaignId, mapPath, onMap, onClose, links = null, onLinkClick }) {
+export default function CrossLinkPopover({
+  target: opened, at, campaignId, mapPath, onMap, onClose, links = null, onLinkClick,
+}) {
   const ref = useRef(null);
+  /*
+   * One card, many steps. Following a link inside the card, opening a mention
+   * and following a link inside THAT are all steps in this card's own
+   * history, with ← Back to the one before — the card stays where it opened
+   * rather than being replaced by the next thing and lost.
+   *
+   * Steps arrive two ways. A mention is pushed here directly. A link goes
+   * through the page's own opener (`onLinkClick`), which hands this card a new
+   * `target`: while the card is open the transparent overlay covers the rest
+   * of the page, so a new target can only have come from inside the card, and
+   * is a step rather than a fresh start. No page has to know about history.
+   *
+   * `anchor` is where it was FIRST opened, kept for every step after, so
+   * following a link moves the content, not the card.
+   */
+  const [views, setViews] = useState([]);   // [{ type: 'card', target } | { type: 'read', hit, title, terms }]
+  const [anchor, setAnchor] = useState(null);
+  const isOpen = useRef(false);
+  useLayoutEffect(() => {
+    if (!opened) { isOpen.current = false; setViews([]); return; }
+    if (!isOpen.current) {
+      isOpen.current = true;
+      setAnchor(at ?? null);
+      setViews([{ type: 'card', target: opened }]);
+      return;
+    }
+    setViews((v) => {
+      const last = v[v.length - 1];
+      return last?.type === 'card' && last.target === opened ? v : [...v, { type: 'card', target: opened }];
+    });
+    // `at` is read only on a fresh open, on purpose — see `anchor`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [opened]);
+  const view = views[views.length - 1] ?? null;
+  // The card the current step belongs to: itself, or the card a mention being
+  // read was opened from. Its data (image, relationships, mentions) stays
+  // loaded while a mention is read, so coming back costs nothing.
+  const target = [...views].reverse().find((v) => v.type === 'card')?.target ?? null;
+  const prev = views[views.length - 2] ?? null;
+  const prevName = prev ? (prev.type === 'card' ? prev.target.name : prev.title) : null;
+  const back = () => setViews((v) => (v.length > 1 ? v.slice(0, -1) : v));
+  const navigate = useNavigate();
+  const { toast } = useToast();
+  const [creating, setCreating] = useState(false);
+
+  /*
+   * A name used in prose becomes a Lore entry. The card turns into that
+   * entry's card in place, and every page re-resolves its links, so the
+   * dashed mentions become real ones without a reload.
+   */
+  async function createLore(name) {
+    if (creating) return;
+    setCreating(true);
+    try {
+      const row = await campaignsApi.addLore(campaignId, { name, kind: 'other' });
+      announceLinkTargetsChanged();
+      setViews((v) => [...v.slice(0, -1), { type: 'card', target: { ...row, lore_kind: row.kind, kind: 'lore' } }]);
+      toast(`“${row.name}” is in Lore now. Hidden from players until you reveal it.`);
+    } catch (e) {
+      toast(e?.message || String(e), 'error');
+    } finally { setCreating(false); }
+  }
   const [pos, setPos] = useState(null);
   const [image, setImage] = useState(null);
   const [rels, setRels] = useState(null);
+  // "Mentioned in": where else this is written. DM only — `links.mentions`
+  // is the server saying so (link-targets), and the route refuses anyone else.
+  const [mentions, setMentions] = useState(null);
+  const canMention = !!links?.mentions && !!campaignId;
 
   // Measured, not assumed: the box is as tall as the description is long.
   // A new card starts off-screen until it has been measured…
-  useLayoutEffect(() => { setPos(null); }, [target, at]);
+  useLayoutEffect(() => { setPos(null); }, [view]);
   // …and is measured AGAIN when the relationships or the pin image arrive.
   // Measuring only on open placed the card for its empty height: opened from
   // a row low on the screen it sat flush with the bottom edge, and the
   // Relationships block that loaded a moment later grew below it, unseen.
   useLayoutEffect(() => {
-    if (!target || !ref.current) return;
+    if (!view || !ref.current) return;
     const { width, height } = ref.current.getBoundingClientRect();
-    setPos(placeCard({
-      x: at?.x ?? 0, y: at?.y ?? 0, width, height,
-      vw: window.innerWidth, vh: window.innerHeight,
-    }));
-  }, [target, at, rels, image]);
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    setPos(anchor
+      ? placeCard({ x: anchor.x, y: anchor.y, width, height, vw, vh })
+      // No anchor: opened by arriving from Search, not by a pointer — centred.
+      : { left: Math.max(14, (vw - width) / 2), top: Math.max(14, Math.min((vh - height) / 2, vh - height - 14)) });
+  }, [view, anchor, rels, image, mentions]);
 
   /**
    * The pin image is fetched only now. It is a base64 column, so it is kept
@@ -125,6 +208,26 @@ export default function CrossLinkPopover({ target, at, campaignId, mapPath, onMa
     return () => { alive = false; };
   }, [target, campaignId]);
 
+  /*
+   * Where else this is written. Fetched per card rather than carried on the
+   * index: it reads every text in the campaign, which is a fine price for the
+   * one card open and a terrible one for every name on the page.
+   */
+  useEffect(() => {
+    setMentions(null);
+    if (!target || !canMention || !target.name) return undefined;
+    let alive = true;
+    const typed = MENTION_KINDS.has(target.kind);
+    campaignsApi.mentions(campaignId, {
+      name: target.name,
+      kind: typed ? target.kind : null,
+      id: typed ? target.id : null,
+    })
+      .then((d) => { if (alive) setMentions(d ?? null); })
+      .catch(() => { /* the card is still worth reading without them */ });
+    return () => { alive = false; };
+  }, [target, canMention, campaignId]);
+
   useEffect(() => {
     if (!target) return undefined;
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
@@ -132,7 +235,9 @@ export default function CrossLinkPopover({ target, at, campaignId, mapPath, onMa
     return () => window.removeEventListener('keydown', onKey);
   }, [target, onClose]);
 
-  if (!target) return null;
+  if (!target || !view) return null;
+
+  const shown = (mentions?.groups ?? []).reduce((n, g) => n + g.hits.length, 0);
 
   return createPortal(
     <>
@@ -149,14 +254,40 @@ export default function CrossLinkPopover({ target, at, campaignId, mapPath, onMa
            player it is the only view of an NPC there is. */
         /* Never taller than the screen: a long one scrolls inside rather
            than running off the bottom edge where nothing can reach it. */
-        className="fixed z-[60] w-[30rem] max-w-[calc(100vw-2rem)] max-h-[calc(100vh-1.75rem)]
+        className={`fixed z-[60] ${view.type === 'read' ? 'w-[44rem]' : 'w-[30rem]'} max-w-[calc(100vw-2rem)] max-h-[calc(100vh-1.75rem)]
                    overflow-y-auto bg-surface2 border
-                   border-[var(--gold-dim)] rounded-sm shadow-xl p-4 flex flex-col gap-2.5"
+                   border-[var(--gold-dim)] rounded-sm shadow-xl p-4 flex flex-col gap-2.5`}
         style={pos
           ? { left: pos.left, top: pos.top }
           // Off-screen for the measuring pass, so it is never seen unplaced.
           : { left: -9999, top: -9999 }}
       >
+        {view.type === 'read' ? (
+          /* A mention, read inside the card: Search's own reader, the name
+             marked. A link in it opens that thing's card as the next step;
+             ← Back returns to the card it was opened from. */
+          <SearchResultDetail
+            campaignId={campaignId}
+            target={view.hit}
+            depth={1}
+            links={links}
+            terms={view.terms}
+            backLabel={`Back to ${prevName ?? 'the card'}`}
+            onOpen={() => {}}
+            onLink={onLinkClick}
+            onName={onLinkClick ? (name, e) => onLinkClick({ kind: 'name', id: null, name }, e) : undefined}
+            onBack={back}
+            onClose={onClose}
+          />
+        ) : (
+        <>
+        {/* Where you came from, one step at a time. */}
+        {prev && (
+          <button type="button" onClick={back}
+            className="self-start text-[0.7rem] font-display uppercase tracking-wider text-text-muted hover:text-gold -mb-1">
+            ← {prevName}
+          </button>
+        )}
         <div className="flex items-baseline gap-2">
           <span aria-hidden="true">{ICON[target.kind] ?? '📍'}</span>
           <h4 className="font-display text-gold text-base flex-1 min-w-0 truncate">{target.name}</h4>
@@ -203,7 +334,24 @@ export default function CrossLinkPopover({ target, at, campaignId, mapPath, onMa
           </>
         )}
 
-        {HOMEBREW.has(target.kind) ? null : (target.description || target.public_info || target.private_info) ? (
+        {/* Lore: its kind, and for the DM whether the table can see it. */}
+        {target.kind === 'lore' && (
+          <p className="text-[0.7rem] font-display uppercase tracking-wider text-text-muted">
+            {loreKind(target.lore_kind).icon} {loreKind(target.lore_kind).label}
+            {target.is_public === false && ' · hidden from players'}
+          </p>
+        )}
+
+        {/* An unresolved name: nothing to describe, only where it is written. */}
+        {target.kind === 'name' && (
+          <p className="text-[0.8rem] text-text-muted italic">
+            {target.character
+              ? 'A character in the party. Here is where they are named.'
+              : 'Nothing in this campaign has this name yet. It is only mentioned.'}
+          </p>
+        )}
+
+        {HOMEBREW.has(target.kind) || target.kind === 'name' ? null : (target.description || target.public_info || target.private_info) ? (
           <div className="text-[0.9rem] leading-relaxed text-text-dim max-h-[22rem] overflow-y-auto flex flex-col gap-2">
             {target.description && <Markdown links={links} onLinkClick={onLinkClick}>{target.description}</Markdown>}
             {/* An NPC's fields are different things — who they are, what the
@@ -297,6 +445,69 @@ export default function CrossLinkPopover({ target, at, campaignId, mapPath, onMa
           </div>
         )}
 
+        {/* A name with no record becomes one. Not for a party member: a
+            character has their own sheet. */}
+        {target.kind === 'name' && canMention && !target.character && (
+          <Button variant="accent" loading={creating} onClick={() => createLore(target.name)}>
+            📚 Create a Lore entry
+          </Button>
+        )}
+
+        {/* The DM edits a lore entry where it lives: the card closes and the
+            entry's edit form opens — `edit`, not `focus`, which only opens
+            this same card again. */}
+        {target.kind === 'lore' && canMention && (
+          <Button variant="ghost"
+            onClick={() => { onClose(); navigate(`/manage-campaigns?tab=lore&edit=${Number(target.id)}`); }}>
+            ✎ Edit in Lore
+          </Button>
+        )}
+
+        {/* Where else this is written — the network of links, from this end. */}
+        {canMention && mentions && (
+          <div className="flex flex-col gap-1 border-t border-border pt-2">
+            <p className="font-display uppercase tracking-wider text-[0.65rem] text-text-muted">
+              Mentioned in ({mentions.total})
+            </p>
+            {!mentions.total ? (
+              <p className="text-[0.75rem] text-text-muted italic">
+                No [[link]] to it anywhere else yet.
+              </p>
+            ) : (
+              <ul className="flex flex-col gap-1 max-h-[16rem] overflow-y-auto pr-1">
+                {mentions.groups.flatMap((g) => g.hits.map((h) => (
+                  <li key={`${g.kind}:${h.id}`}>
+                    <button
+                      type="button"
+                      onClick={() => setViews((v) => [...v, {
+                        type: 'read', hit: { kind: g.kind, id: h.id, field: h.matched },
+                        title: h.title, terms: queryTerms(target.name),
+                      }])}
+                      className="w-full text-left rounded-sm px-1.5 py-1 hover:bg-surface3 transition-colors"
+                    >
+                      <span className="flex items-baseline gap-1.5 text-[0.78rem]">
+                        <span aria-hidden="true">{SOURCE_ICON[g.kind] ?? '•'}</span>
+                        <span className="text-text truncate">{h.title}</span>
+                        {h.note && <span className="text-text-muted text-[0.68rem] truncate">· {h.note}</span>}
+                      </span>
+                      {h.excerpt?.text && (
+                        <span className="block text-[0.7rem] text-text-dim leading-snug pl-5 line-clamp-2">
+                          {h.excerpt.text}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                )))}
+              </ul>
+            )}
+            {shown < mentions.total && (
+              <p className="text-[0.65rem] text-text-muted italic">
+                Showing {shown} — Search has the rest.
+              </p>
+            )}
+          </div>
+        )}
+
         {/* A map OF this place, or the one it is pinned on. `onMap` is the
             in-app route; `mapPath` is the public share link the reading
             views pass. They are different journeys, so both can appear. */}
@@ -310,6 +521,8 @@ export default function CrossLinkPopover({ target, at, campaignId, mapPath, onMa
           <Button variant="ghost" onClick={() => window.open(mapPath, '_blank', 'noopener')}>
             🗺 Show on the map
           </Button>
+        )}
+        </>
         )}
       </div>
     </>,

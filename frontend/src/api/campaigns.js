@@ -62,6 +62,11 @@ export const campaignsApi = {
   // Locations and NPCs this viewer may resolve in a [[Name]] cross-link.
   // Role-filtered server-side: a player gets public locations and no NPCs.
   listLinkTargets: (cid)        => client.get(`/campaigns/${cid}/link-targets`),
+  // Where a `[[Name]]` is written (DM only). `kind`/`id` narrow it to one
+  // NPC, place or homebrew entry and leave that thing's own row out.
+  mentions: (cid, { name, kind, id } = {}) => client.get(`/campaigns/${cid}/mentions?${new URLSearchParams({
+    name: name ?? '', ...(kind ? { kind } : {}), ...(id != null ? { id: String(id) } : {}),
+  })}`),
   /** The DM's own seat in a campaign, created on first ask: `{ player_id }`. */
   dmSeat:          (cid)        => client.post(`/campaigns/${cid}/dm-player`, {}),
   setLocationImage:   (cid, lid, image_data) => client.put(`/campaigns/${cid}/locations/${lid}/image`, { image_data }),
@@ -74,6 +79,12 @@ export const campaignsApi = {
   updateNpc:  (cid, nid, d) => client.put(`/campaigns/${cid}/npcs/${nid}`, d),
   toggleNpcVis: (cid, nid) => client.patch(`/campaigns/${cid}/npcs/${nid}/visibility`),
   removeNpc:  (cid, nid)   => client.del(`/campaigns/${cid}/npcs/${nid}`),
+  // Lore: organizations, factions, gods and the rest.
+  listLore:      (cid)         => client.get(`/campaigns/${cid}/lore`),
+  addLore:       (cid, d)      => client.post(`/campaigns/${cid}/lore`, d),
+  updateLore:    (cid, lid, d) => client.put(`/campaigns/${cid}/lore/${lid}`, d),
+  toggleLoreVis: (cid, lid)    => client.patch(`/campaigns/${cid}/lore/${lid}/visibility`),
+  removeLore:    (cid, lid)    => client.del(`/campaigns/${cid}/lore/${lid}`),
   // Edges to players and other NPCs. Its own request rather than a column
   // on the list: the list is one query over every NPC in the campaign, and
   // this is wanted for exactly the one whose card is open. A player gets

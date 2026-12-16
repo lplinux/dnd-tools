@@ -424,6 +424,16 @@ body {
    name their DM has kept private should see a word, not a dead link. */
 .xlink-dead { color: inherit; }
 
+/* A name nothing in the campaign is called — only the DM gets these, as a
+   link to where else it is written. Dashed and muted so it reads as "not a
+   record yet", distinct from a real link at a glance. */
+.xlink.xlink-unresolved {
+  color: var(--text-dim);
+  border-bottom: 1px dashed var(--text-muted);
+}
+.xlink.xlink-unresolved:hover,
+.xlink.xlink-unresolved:focus-visible { color: var(--gold); border-bottom-style: dashed; }
+
 @media print {
   .xlink { color: inherit; border-bottom: none; }
 }

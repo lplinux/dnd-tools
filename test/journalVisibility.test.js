@@ -46,9 +46,9 @@ describe('nothing is withheld for naming something hidden', () => {
 });
 
 describe('what stays hidden is the thing, not the sentence', () => {
-  it('a player\'s link index holds only revealed NPCs and places, so a hidden name is plain text', () => {
+  it('a player\'s link index holds only revealed NPCs, places and lore, so a hidden name is plain text', () => {
     const targets = route("app.get('/api/campaigns/:campaignId/link-targets'");
-    expect((targets.match(/\$\{isDM \? '' : 'AND is_public = true'\}/g) ?? []).length).toBe(2);
+    expect((targets.match(/\$\{isDM \? '' : 'AND is_public = true'\}/g) ?? []).length).toBe(3);
   });
 
   it('the public diary page resolves no links at all', () => {

@@ -14,12 +14,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { campaignsApi } from '@/api/campaigns';
-import { buildIndex } from '@/data/crossLinks';
+import { buildIndex, fold } from '@/data/crossLinks';
+import { CROSSLINKS_CHANGED } from '@/data/lore';
 
-const EMPTY = { locations: [], npcs: [], characters: [], homebrew: [] };
+const EMPTY = { locations: [], npcs: [], lore: [], characters: [], homebrew: [], mentions: false };
 
 /** Which list a clicked link's kind is found in. */
-const LIST_OF = { location: 'locations', npc: 'npcs', spell: 'homebrew', creature: 'homebrew' };
+const LIST_OF = { location: 'locations', npc: 'npcs', lore: 'lore', spell: 'homebrew', creature: 'homebrew' };
 
 export function useCrossLinks(campaignId) {
   const [targets, setTargets] = useState(EMPTY);
@@ -31,13 +32,22 @@ export function useCrossLinks(campaignId) {
     setTargets({
       locations: Array.isArray(d?.locations) ? d.locations : [],
       npcs: Array.isArray(d?.npcs) ? d.npcs : [],
+      lore: Array.isArray(d?.lore) ? d.lore : [],
       // Offered by the autocomplete, never indexed — see buildIndex.
       characters: Array.isArray(d?.characters) ? d.characters : [],
       homebrew: Array.isArray(d?.homebrew) ? d.homebrew : [],
+      // DM only: unresolved names link to their mentions (see buildIndex).
+      mentions: d?.mentions === true,
     });
   }, [campaignId]);
 
   useEffect(() => { load(); }, [load]);
+  // A lore entry created from a card, or edited in the Lore tab, changes what
+  // `[[Name]]` resolves to on every page — reload rather than wait for a visit.
+  useEffect(() => {
+    window.addEventListener(CROSSLINKS_CHANGED, load);
+    return () => window.removeEventListener(CROSSLINKS_CHANGED, load);
+  }, [load]);
 
   const index = useMemo(() => buildIndex(targets), [targets]);
 
@@ -46,11 +56,22 @@ export function useCrossLinks(campaignId) {
    * or null. One lookup for every page that opens links, so a new kind is
    * added here and not in each of them.
    */
-  const targetFor = useCallback(({ kind, id }) => {
+  const targetFor = useCallback(({ kind, id, name }) => {
+    // An unresolved name has no row — its card is the name and its mentions.
+    // A party member's name is one of these too (they are never indexed), so
+    // the card can say whose it is rather than "nothing by that name".
+    if (kind === 'name') {
+      if (!name) return null;
+      const who = targets.characters.find((c) => fold(c.name) === fold(name));
+      return { kind: 'name', id: null, name, character: !!who };
+    }
     const rows = targets[LIST_OF[kind]] ?? [];
     const hit = rows.find((r) => String(r.id) === String(id)
       && (LIST_OF[kind] !== 'homebrew' || r.kind === kind));
-    return hit ? { ...hit, kind } : null;
+    // A lore row has a kind of its own (organization, deity…), kept as
+    // `lore_kind` because `kind` here names which list it came from.
+    if (!hit) return null;
+    return kind === 'lore' ? { ...hit, lore_kind: hit.kind, kind } : { ...hit, kind };
   }, [targets]);
 
   return { targets, index, targetFor, reload: load };

@@ -17,7 +17,12 @@ const source = readFileSync(path.join(root, 'app.js'), 'utf8');
 const strip = (t) => t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 
 const reg = source.indexOf("app.get('/api/campaigns/:campaignId/search'");
-const body = strip(source.slice(reg, source.indexOf('\n});', reg)));
+// The route, then the sources it reads — campaignTextSources, shared with the
+// Mentions route. Appended AFTER the route, so "the guard comes before the
+// read" below is about the route calling it, not about where it is defined.
+const srcAt = source.indexOf('async function campaignTextSources(');
+const body = strip(source.slice(reg, source.indexOf('\n});', reg)))
+  + '\n' + strip(source.slice(srcAt, source.indexOf('\n}\n', srcAt)));
 const decl = source.slice(reg, source.indexOf('\n', reg));
 
 describe('who may search', () => {
@@ -33,7 +38,7 @@ describe('who may search', () => {
 
   it('checks ownership before reading anything', () => {
     const guard = body.indexOf('dmOwnsCampaign');
-    const read = body.indexOf('pool.query');
+    const read = body.indexOf('await campaignTextSources(');
     expect(guard).toBeLessThan(read);
   });
 });
@@ -127,7 +132,7 @@ describe('bounds', () => {
   it('refuses a one-character query rather than reading the campaign for it', () => {
     expect(body).toMatch(/raw\.length < SEARCH_MIN_QUERY/);
     const guard = body.indexOf('SEARCH_MIN_QUERY');
-    expect(guard).toBeLessThan(body.indexOf('pool.query'));
+    expect(guard).toBeLessThan(body.indexOf('await campaignTextSources('));
   });
 });
 
@@ -168,9 +173,9 @@ describe('the detail route', () => {
 
   it('covers every kind the list can produce', () => {
     // A kind in the list with no case here is a result that cannot be opened.
-    const listed = [...body.matchAll(/group\('([a-z-]+)'/g)].map((m) => m[1]);
+    const listed = [...body.matchAll(/src\('([a-z-]+)'/g)].map((m) => m[1]);
     const handled = [...dbody.matchAll(/case '([a-z-]+)':/g)].map((m) => m[1]);
-    expect(listed.length).toBe(14);
+    expect(listed.length).toBe(15);
     expect([...listed].sort()).toEqual([...handled].sort());
   });
 
@@ -204,8 +209,8 @@ describe('session prep and the backlog are searched', () => {
   it('every session card, newest session first, and every backlog card', () => {
     expect(body).toMatch(/FROM campaign_session_items i\s+JOIN campaign_sessions s ON s\.id = i\.session_id\s+WHERE i\.campaign_id = \$1\s+ORDER BY s\.session_no DESC/);
     expect(body).toMatch(/FROM campaign_pendings WHERE campaign_id = \$1/);
-    expect(body).toMatch(/group\('session', 'Session prep', collapseCopies\(cards\.rows\)/);
-    expect(body).toMatch(/group\('backlog', 'Campaign backlog', backlog\.rows/);
+    expect(body).toMatch(/src\('session', 'Session prep', collapseCopies\(cards\.rows\)/);
+    expect(body).toMatch(/src\('backlog', 'Campaign backlog', backlog\.rows/);
   });
 
   it('a result opens, scoped by campaign like every other kind', () => {
@@ -226,8 +231,8 @@ describe('Evolution and Char Tree connections are searched', () => {
   it('every Evolution card, the party\'s too, and every connection by either end', () => {
     expect(body).toMatch(/FROM character_paths p\s+LEFT JOIN campaign_players cp ON cp\.id = p\.player_id\s+WHERE p\.campaign_id = \$1/);
     expect(body).toMatch(/FROM character_relationships r\s+WHERE r\.campaign_id = \$1/);
-    expect(body).toMatch(/group\('evolution', 'Evolution', paths\.rows/);
-    expect(body).toMatch(/group\('connection', 'Char Tree connections', links\.rows,\s+\(r\) => \[\['label', r\.label\], \['notes', r\.notes\], \['from', r\.from_name\], \['to', r\.to_name\]\]/);
+    expect(body).toMatch(/src\('evolution', 'Evolution', paths\.rows/);
+    expect(body).toMatch(/src\('connection', 'Char Tree connections', links\.rows,\s+\(r\) => \[\['label', r\.label\], \['notes', r\.notes\], \['from', r\.from_name\], \['to', r\.to_name\]\]/);
   });
 
   it('a connection end is looked up by its own type, never across campaigns by id alone', () => {

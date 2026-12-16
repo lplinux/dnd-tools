@@ -128,6 +128,25 @@ Each NPC's **Origin** (the setting's own, or from a backstory) can be changed in
 
 ---
 
+## Lore
+
+Organizations, factions, gods, groups, undated events, notable items — anything your notes talk about
+that is not a place or a person. Each entry has a **kind**, a **description**, **what the party
+knows**, and **your notes**, the same three fields as an NPC, all with Markdown and `[[links]]`.
+
+- **New entries are hidden** from players, like NPCs. The globe/lock before the name reveals one;
+  once revealed, players can open its card from any `[[link]]` and see it in Campaign Links —
+  never your notes.
+- **Link one anywhere** with `[[Name]]` (or `[[lore:Name]]` when a place or NPC shares the name;
+  those win the bare name). Its card lists where it is mentioned.
+- **From a name you already use:** open a dashed `[[name]]` and choose **Create a Lore entry**. It
+  becomes an entry (kind *Other*, hidden) and every existing mention links to it at once. Write it
+  up here; the card's **Edit in Lore** closes the card and opens that entry's edit form.
+- **Renaming** does not rewrite links: old `[[links]]` keep the old name and turn back into dashed
+  mentions. **Deleting** does the same — nothing else breaks.
+- Search finds lore, including your notes. A campaign export carries it (version 16), and importing
+  into an existing campaign updates entries by name and adds new ones, never removing any.
+
 ## Journal
 
 The campaign's shared notebook — the same journal the players see on their character sheets, with
@@ -209,6 +228,27 @@ rather than read.
 
 Results flow into two or three columns on a wide window, so a campaign's worth of hits fits
 on one screen. Groups collapse, individually or all at once.
+
+### Where is it written? (Mentioned in)
+
+Every card a `[[link]]` opens — an NPC, a place, a homebrew entry — lists **Mentioned in (n)**: each
+journal entry, diary entry, session card, note, description or event that links to it, with the
+sentence around the link. Click one to read it inside the card, the name marked, as a search result
+reads.
+
+**A card keeps its own trail.** Following a link inside a card, reading a mention, and following a
+link inside that mention are each a step in the same card, which stays where it first opened —
+**← Back** returns one step at a time, and ✕ or Escape closes the whole trail. A card opened by
+arriving from Search opens centred; one opened with the keyboard opens beside the link.
+
+A `[[Name]]` that nothing in the campaign is called — an organization you have not written up, a
+god, a ship — shows **dashed**. Its card is just the name and where it is mentioned, so you can use
+a name for things before they have a record of their own. A misspelling is kept as its own name:
+`[[Iron Cirlce]]` gets its own card with its one mention, which is how the typo shows itself. A
+party member's name is one of these too, and the card says so. **Create a Lore entry** on that
+card turns a name into a [Lore](#lore) entry.
+
+Only you see these. For players, unresolved names stay plain text and cards have no Mentioned in.
 
 It is DM-only, and the server refuses a player outright rather than filtering nine sources for
 them — half of what it reads is yours alone. Players keep the search boxes inside the Diary and
@@ -334,6 +374,11 @@ not sufficient on its own — a request for a campaign belonging to another DM r
 | `GET` | `/api/campaigns/:id/npcs` | List NPCs |
 | `POST` | `/api/campaigns/:id/npcs` | Add one or more NPCs (comma-separated `names`) |
 | `DELETE` | `/api/campaigns/:id/npcs/:nid` | Delete an NPC (blocked if used in timeline events) |
+| `GET` | `/api/campaigns/:id/lore` | List lore (players: revealed only, never `private_info`) |
+| `POST` | `/api/campaigns/:id/lore` | Add a lore entry (`name`, `kind`, text fields); 409 on a duplicate name |
+| `PUT` | `/api/campaigns/:id/lore/:lid` | Edit a lore entry |
+| `PATCH` | `/api/campaigns/:id/lore/:lid/visibility` | Reveal / hide |
+| `DELETE` | `/api/campaigns/:id/lore/:lid` | Delete a lore entry |
 | `GET` | `/api/campaigns/:id/journal` | List journal entries (any campaign member; players never receive DM-only ones) |
 | `POST` | `/api/campaigns/:id/journal` | Write an entry (any member; `dm_only` honoured only from the DM) |
 | `PUT` | `/api/campaigns/:id/journal/:eid` | Edit — **the author only**, the DM included |

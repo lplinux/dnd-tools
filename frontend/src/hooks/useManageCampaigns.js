@@ -308,6 +308,7 @@ export function useManageCampaigns() {
             const bits = [
               r.npcs && `NPCs: ${r.npcs.added} added, ${r.npcs.updated} updated${r.npcs.removed ? `, ${r.npcs.removed} removed` : ''}`,
               r.locations && `locations: ${r.locations.added} added, ${r.locations.updated} updated`,
+              r.lore && `lore: ${r.lore.added} added, ${r.lore.updated} updated`,
               r.journal && `journal: ${r.journal.added}`,
               r.diary && `diary: ${r.diary.added}`,
               r.sessions && `sessions: ${r.sessions.added} added, ${r.sessions.replaced} replaced`,

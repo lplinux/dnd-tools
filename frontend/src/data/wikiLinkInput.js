@@ -70,7 +70,7 @@ export function insertLink(value, caret, name) {
  * than a scroll.
  */
 export function suggest(query, {
-  locations = [], npcs = [], characters = [], homebrew = [],
+  locations = [], npcs = [], lore = [], characters = [], homebrew = [],
 } = {}, limit = 8) {
   const q = String(query ?? '')
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
@@ -78,6 +78,7 @@ export function suggest(query, {
   const rows = [
     ...locations.map((l) => ({ kind: 'location', id: l.id, name: l.name })),
     ...npcs.map((n) => ({ kind: 'npc', id: n.id, name: n.name })),
+    ...lore.map((l) => ({ kind: 'lore', id: l.id, name: l.name })),
     // Offered, but never indexed as a link target — see buildIndex. Picking
     // one spells the character's name correctly; it does not become a link,
     // because a character has no page to open.

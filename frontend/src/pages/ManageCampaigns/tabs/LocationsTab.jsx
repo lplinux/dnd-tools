@@ -39,6 +39,39 @@ function LocationRow({ loc, childrenOf, depth, actions, onEdit, onRead, onMap })
   return (
     <>
       <tr className={`border-b border-border hover:bg-surface2 transition-colors ${!loc.is_public ? 'opacity-50' : ''}`}>
+        {/* Visibility and the map, first and small, so they read at a glance
+            down the list. Fixed slots: a place with no map keeps the gap, so
+            every icon lines up with the ones above it. */}
+        <td className="pl-2 pr-1 py-2 w-[44px] whitespace-nowrap">
+          <span className="inline-flex items-center gap-1.5 align-middle">
+            <button
+              type="button"
+              onClick={() => actions.toggleLocVisibility(loc.id)}
+              title={loc.is_public ? 'Visible to players — click to hide' : 'Hidden from players — click to show'}
+              aria-label={loc.is_public ? `Hide ${loc.name} from players` : `Show ${loc.name} to players`}
+              className={`transition-colors ${loc.is_public ? 'text-gold hover:text-text' : 'text-text-muted hover:text-text'}`}
+            >
+              {loc.is_public ? <Globe size={12} /> : <Lock size={12} />}
+            </button>
+            {/* Only for a place that is actually on a map. An icon that is
+                present but dead would be worse than none. */}
+            <span className="inline-flex w-3">
+              {loc.map_id && (
+                <button
+                  type="button"
+                  // Kept even though this cell does not open the card: if
+                  // the row ever does, the map must not open both.
+                  onClick={(e) => { e.stopPropagation(); onMap(loc); }}
+                  title={`Open "${loc.map_name}"`}
+                  aria-label={`Open the map ${loc.map_name}`}
+                  className="text-text-muted hover:text-gold transition-colors"
+                >
+                  <MapIcon size={12} />
+                </button>
+              )}
+            </span>
+          </span>
+        </td>
         {/* Name, type and description open the read-only card. The eye and
             the buttons keep their own handlers. */}
         <td className="px-2 py-2 cursor-pointer" style={{ paddingLeft: `${8 + depth * 20}px` }}
@@ -49,37 +82,8 @@ function LocationRow({ loc, childrenOf, depth, actions, onEdit, onRead, onMap })
             <span className="text-text-muted text-[10px] ml-1">({children.length})</span>
           )}
         </td>
-        {/* Only for a place that is actually on a map. An icon that is
-            present but dead would be worse than none. stopPropagation,
-            because the cell around it opens the card. */}
-        <td className="px-1 py-2 w-6">
-          {loc.map_id && (
-            <button
-              type="button"
-              onClick={(e) => { e.stopPropagation(); onMap(loc); }}
-              title={`Open "${loc.map_name}"`}
-              aria-label={`Open the map ${loc.map_name}`}
-              className="text-text-muted hover:text-gold transition-colors align-middle"
-            >
-              <MapIcon size={12} />
-            </button>
-          )}
-        </td>
         <td className="px-2 py-2 text-text-dim text-xs cursor-pointer" onClick={read}>{loc.size_type ?? '—'}</td>
         <td className="px-2 py-2 text-text-dim text-xs max-w-[180px] truncate cursor-pointer" onClick={read}>{loc.description ?? ''}</td>
-        <td className="px-2 py-2 text-center">
-          <button
-            onClick={() => actions.toggleLocVisibility(loc.id)}
-            title={loc.is_public ? 'Public — click to hide' : 'Hidden — click to show'}
-            className={`text-xs px-2 py-0.5 rounded-sm border transition-colors ${
-              loc.is_public
-                ? 'bg-[var(--gold-dim)] border-border2 text-text'
-                : 'bg-surface2 border-border text-text-muted'
-            }`}
-          >
-            {loc.is_public ? <Globe size={12} /> : <Lock size={12} />}
-          </button>
-        </td>
         <td className="px-2 py-2 whitespace-nowrap">
           <div className="flex gap-1">
             <Button variant="default" onClick={() => onEdit(loc)} title="Edit">
@@ -110,9 +114,9 @@ export default function LocationsTab({ locations, campaignId, npcs = [], actions
   // A location link opens the full row from this tab; anything else (an NPC)
   // comes from the link index.
   const { targets: linkTargets, index: linkIndex, targetFor } = useCrossLinks(campaignId);
-  const openLink = useCallback(({ kind, id }, e) => {
+  const openLink = useCallback(({ kind, id, name }, e) => {
     const own = kind === 'location' ? locations.find((x) => String(x.id) === String(id)) : null;
-    const hit = own ? { ...own, kind: 'location' } : targetFor({ kind, id });
+    const hit = own ? { ...own, kind: 'location' } : targetFor({ kind, id, name });
     if (hit) setCard({ target: hit, at: { x: e.clientX, y: e.clientY } });
   }, [locations, targetFor]);
   const openRead = (loc, e) => setCard({
@@ -125,7 +129,8 @@ export default function LocationsTab({ locations, campaignId, npcs = [], actions
       // answer.
       here: npcs.filter((n) => String(n.current_location_id) === String(loc.id)),
     },
-    at: { x: e.clientX, y: e.clientY },
+    // No event: arriving from Search, with no pointer to open beside — centred.
+    at: e ? { x: e.clientX, y: e.clientY } : null,
   });
   // Arriving from Search on one place: the list narrowed to it and its card
   // open, once — the DM can clear the search like any other.
@@ -136,7 +141,7 @@ export default function LocationsTab({ locations, campaignId, npcs = [], actions
     if (!loc) return;
     focused.current = focusId;
     setSearch(loc.name);
-    openRead(loc, { clientX: window.innerWidth / 2, clientY: 160 });
+    openRead(loc, null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusId, locations]);
   const [form,   setForm]     = useState({ name: '', parentId: '', sizeType: '', description: '' });
@@ -268,8 +273,8 @@ export default function LocationsTab({ locations, campaignId, npcs = [], actions
           <table className="w-full text-sm font-body border-collapse">
             <thead>
               <tr className="border-b border-border">
-                {/* The blank second column is the map icon. */}
-                {['Name','','Type','Description','Visible',''].map((h, i) => (
+                {/* The blank first column is visibility and the map icon. */}
+                {['','Name','Type','Description',''].map((h, i) => (
                   <th key={`${h}-${i}`} className="text-left px-2 py-2 font-display text-[0.7rem] uppercase tracking-wider text-text-dim">{h}</th>
                 ))}
               </tr>

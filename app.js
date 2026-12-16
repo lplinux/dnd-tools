@@ -8,6 +8,7 @@ const { PARTS: CAMPAIGN_PARTS, resolveParts, selectParts } = require('./lib/camp
 const { indexCampaign, stillRunning, threadCount } = require('./lib/sessionThreads');
 const { collapseCopies, otherCopies, sessionRanges } = require('./lib/sessionCopies');
 const { buildId } = require('./lib/buildId');
+const { mentionRow, fold: mentionFold } = require('./lib/mentions');
 const express    = require('express');
 const path       = require('path');
 const fs         = require('fs');               // sync methods (existsSync, etc.)
@@ -150,6 +151,13 @@ app.use((err, req, res, next) => {
 const SPA_INDEX = path.join(__dirname, 'public', 'app', 'index.html');
 
 app.use(express.static(path.join(__dirname, 'public', 'app')));
+// A built file that is not there is a 404, not the SPA page. A tab opened
+// before a rebuild asks for chunk names the new build no longer has; answering
+// with index.html made the browser report a MIME error instead of a missing
+// file. The client reloads itself on that failure (frontend/src/main.jsx).
+app.use('/assets', (req, res) => {
+  res.status(404).type('text/plain').send('Not found: this file is from an older build. Reload the page.');
+});
 app.use('/pdfs', express.static(path.join(__dirname, 'pdfs')));
 
 // Serve module README docs — only whitelisted slugs, no path traversal
@@ -1215,9 +1223,12 @@ app.get('/api/campaigns/:campaignId/players', requireRole(['dm', 'player']), asy
     }
 
     const result = await pool.query(
-      `SELECT cp.*, cua.user_id, u.username FROM campaign_players cp
+      // char_name: the sheet's Name, so views can show the character rather
+      // than the seat label (seats are never renamed).
+      `SELECT cp.*, cua.user_id, u.username, NULLIF(pcc.name, '') AS char_name FROM campaign_players cp
        LEFT JOIN campaign_user_assignments cua ON cp.id = cua.player_id
        LEFT JOIN users u ON cua.user_id = u.id
+       LEFT JOIN pc_characters pcc ON pcc.player_id = cp.id
        WHERE cp.campaign_id = $1
          AND (cp.is_dm_player IS NULL OR cp.is_dm_player = false)
          ${mineOnly}
@@ -3285,10 +3296,16 @@ app.get('/api/pc/:playerId/relationships', requireAuth, async (req, res) => {
       const relIds = result.rows.map(r => r.id);
       const crossRes = await pool.query(
         `SELECT DISTINCT ON (cr.id) cr.*,
-           pr_from.name AS from_rel_name, cp_from.player_name AS from_player_name,
-           pr_to.name AS to_rel_name, cp_to.player_name AS to_player_name,
-           cp_pl_from.player_name AS from_entity_player_name,
-           cp_pl_to.player_name AS to_entity_player_name,
+           -- The *_player_name fields carry the character's name, falling back
+           -- to the seat name: a seat is labelled by whoever set up the table
+           -- and is never renamed, while the sheet's Name is what the table
+           -- calls the character.
+           pr_from.name AS from_rel_name,
+           COALESCE(NULLIF(pcc_from.name, ''), cp_from.player_name) AS from_player_name,
+           pr_to.name AS to_rel_name,
+           COALESCE(NULLIF(pcc_to.name, ''), cp_to.player_name) AS to_player_name,
+           COALESCE(NULLIF(pcc_pl_from.name, ''), cp_pl_from.player_name) AS from_entity_player_name,
+           COALESCE(NULLIF(pcc_pl_to.name, ''), cp_pl_to.player_name) AS to_entity_player_name,
            npc_from.name AS from_npc_name,
            npc_to.name AS to_npc_name,
            npc_from.is_public AS from_npc_public, npc_to.is_public AS to_npc_public,
@@ -3305,6 +3322,8 @@ app.get('/api/pc/:playerId/relationships', requireAuth, async (req, res) => {
          LEFT JOIN campaign_players cp_to ON pcc_to.player_id = cp_to.id
          LEFT JOIN campaign_players cp_pl_from ON cr.from_entity_type = 'player' AND cr.from_entity_id = cp_pl_from.id
          LEFT JOIN campaign_players cp_pl_to ON cr.to_entity_type = 'player' AND cr.to_entity_id = cp_pl_to.id
+         LEFT JOIN pc_characters pcc_pl_from ON pcc_pl_from.player_id = cp_pl_from.id
+         LEFT JOIN pc_characters pcc_pl_to ON pcc_pl_to.player_id = cp_pl_to.id
          LEFT JOIN campaign_npcs npc_from ON cr.from_entity_type = 'npc' AND cr.from_entity_id = npc_from.id
          LEFT JOIN campaign_npcs npc_to ON cr.to_entity_type = 'npc' AND cr.to_entity_id = npc_to.id
          WHERE cr.campaign_id = $1
@@ -5218,6 +5237,178 @@ const connectionEnd = (side) => `CASE r.${side}_entity_type
 
 const sessionName = (no, title) => [no != null ? `Session ${no}` : null, title].filter(Boolean).join(' — ') || 'A session';
 
+/**
+ * Everything Search reads in one campaign, as sources: each a kind, a label,
+ * its rows, the row's text fields, and how a row is listed as a hit.
+ *
+ * Shared by Search and by Mentions ("where is [[this]] written"), so the two
+ * can never disagree about what counts as campaign text — a source added here
+ * is searchable and its links are found, in one change.
+ */
+async function campaignTextSources(campaignId) {
+  const q = (sql) => pool.query(`${sql} LIMIT ${SEARCH_ROW_CAP}`, [campaignId]);
+  const [journal, camDiary, plDiary, locs, npcs, events, chars, notes, items, brew, cards, backlog,
+    paths, links, lore] =
+    await Promise.all([
+      q(`SELECT j.id, j.title, j.body, j.category, j.dm_only, cp.player_name AS who,
+                vp.player_name AS visible_to_name
+           FROM campaign_journal_entries j
+           LEFT JOIN campaign_players cp ON cp.id = j.player_id
+           LEFT JOIN campaign_players vp ON vp.id = j.visible_to
+          WHERE j.campaign_id = $1`),
+      q(`SELECT id, title, body, chapter, status
+           FROM campaign_diary_entries WHERE campaign_id = $1`),
+      q(`SELECT d.id, d.title, d.body, d.category, cp.player_name AS who
+           FROM player_diary_entries d
+           LEFT JOIN campaign_players cp ON cp.id = d.player_id
+          WHERE d.campaign_id = $1`),
+      q(`SELECT id, name, description, is_public
+           FROM campaign_locations WHERE campaign_id = $1`),
+      q(`SELECT n.id, n.name, n.description, n.public_info, n.private_info, n.is_public,
+                l.name AS location
+           FROM campaign_npcs n
+           LEFT JOIN campaign_locations l ON l.id = n.current_location_id
+          WHERE n.campaign_id = $1`),
+      q(`SELECT e.id, e.title, e.description, e.location, e.year, e.day_of_year,
+                cp.player_name AS who
+           FROM player_timeline_entries e
+           LEFT JOIN campaign_players cp ON cp.id = e.player_id
+          WHERE e.campaign_id = $1`),
+      q(`SELECT pc.player_id AS id, pc.name, pc.story, pc.traits, pc.flaws, pc.goals,
+                pc.public_info, pc.private_info, cp.player_name AS who
+           FROM pc_characters pc
+           JOIN campaign_players cp ON cp.id = pc.player_id
+          WHERE cp.campaign_id = $1`),
+      // Two hops: a note hangs off pc_characters, which hangs off the player.
+      q(`SELECT n.id, n.content, n.dm_visible, cp.player_name AS who, pc.player_id
+           FROM pc_dm_notes n
+           JOIN pc_characters pc ON pc.id = n.character_id
+           JOIN campaign_players cp ON cp.id = pc.player_id
+          WHERE cp.campaign_id = $1`),
+      // Only the cards actually granted in this campaign — the DM's wider
+      // library is not campaign content and searching it here would mix the
+      // two. DISTINCT because one card can be held by several characters.
+      q(`SELECT DISTINCT ic.id, ic.name, ic.type, ic.rarity, ic.flavor, ic.abilities
+           FROM inventory_items inv
+           JOIN item_cards ic ON ic.id = inv.item_card_id
+          WHERE inv.campaign_id = $1 AND inv.item_card_id IS NOT NULL`),
+      // The homebrew this campaign uses — not the DM's whole library, for
+      // the same reason as the items above.
+      q(`SELECT e.id, e.kind, e.name, e.data, e.balance_note, ch.is_public
+           FROM campaign_homebrew ch
+           JOIN homebrew_entries e ON e.id = ch.entry_id
+          WHERE ch.campaign_id = $1`),
+      // Session prep: every card in every session — the DM's own planning,
+      // which is most of what a DM goes looking for ("where did I put the
+      // tritons?"). Newest session first, so a thread carried forward is
+      // found where it lives now before its older copies.
+      q(`SELECT i.id, i.parent_id, i.title, i.body, i.section, i.state,
+                s.session_no, s.title AS session_title
+           FROM campaign_session_items i
+           JOIN campaign_sessions s ON s.id = i.session_id
+          WHERE i.campaign_id = $1
+          ORDER BY s.session_no DESC NULLS LAST, s.id DESC, i.position ASC, i.id ASC`),
+      q(`SELECT id, title, body, state
+           FROM campaign_pendings WHERE campaign_id = $1
+          ORDER BY position ASC, id ASC`),
+      // Evolution: each character's learning paths, teachers and homebrew
+      // plans — and the party's own, which belong to no seat.
+      // Named by the character, as the table knows them; the seat's name
+      // only when no sheet has one yet.
+      q(`SELECT p.id, p.title, p.body, p.category, p.state, ${EVOLUTION_WHO} AS who
+           FROM character_paths p
+           LEFT JOIN campaign_players cp ON cp.id = p.player_id
+          WHERE p.campaign_id = $1
+          ORDER BY p.position ASC, p.id ASC`),
+      // Char Tree connections, with both ends named so "who owes Borgun"
+      // finds the line by either name as well as by its label and notes.
+      q(`SELECT r.id, r.label, r.notes, r.is_public,
+                ${connectionEnd('from')} AS from_name, ${connectionEnd('to')} AS to_name
+           FROM character_relationships r
+          WHERE r.campaign_id = $1`),
+      // Lore: organizations, gods and the rest. private_info included, as
+      // for NPCs — the DM's own notes are what they search for.
+      q(`SELECT id, kind, name, description, public_info, private_info, is_public
+           FROM campaign_lore WHERE campaign_id = $1`),
+    ]);
+
+  const src = (kind, label, rows, fields, hit) => ({ kind, label, rows, fields, hit });
+  return [
+    src('journal', 'Journal', journal.rows,
+      (r) => [['title', r.title], ['body', r.body], ['category', r.category]],
+      (r) => ({ id: r.id, title: r.title || '(untitled)', path: '/pc-sheet',
+        note: [r.who, r.category,
+          r.dm_only ? (r.visible_to_name ? `Only ${r.visible_to_name}` : 'DM only') : null,
+        ].filter(Boolean).join(' · ') })),
+    src('diary', 'Campaign diary', camDiary.rows,
+      (r) => [['title', r.title], ['body', r.body], ['chapter', r.chapter]],
+      (r) => ({ id: r.id, title: r.title || '(untitled)', path: '/diary',
+        note: [r.chapter, r.status === 'draft' ? 'draft' : null].filter(Boolean).join(' · ') })),
+    src('player-diary', 'Player diaries', plDiary.rows,
+      (r) => [['title', r.title], ['body', r.body], ['category', r.category]],
+      (r) => ({ id: r.id, title: r.title || '(untitled)', path: '/diary',
+        note: [r.who, r.category].filter(Boolean).join(' · ') })),
+    src('location', 'Locations', locs.rows,
+      (r) => [['name', r.name], ['description', r.description]],
+      (r) => ({ id: r.id, title: r.name, path: '/manage-campaigns',
+        note: r.is_public ? null : 'hidden from players' })),
+    // private_info included: this route is DM-only, and notes the DM wrote
+    // about an NPC are exactly what they are searching for.
+    src('npc', 'NPCs', npcs.rows,
+      (r) => [['name', r.name], ['description', r.description],
+        ['public_info', r.public_info], ['private_info', r.private_info]],
+      (r) => ({ id: r.id, title: r.name, path: '/manage-campaigns',
+        note: [r.location, r.is_public ? null : 'not yet met'].filter(Boolean).join(' · ') || null })),
+    src('event', 'Timeline', events.rows,
+      (r) => [['title', r.title], ['description', r.description], ['location', r.location]],
+      (r) => ({ id: r.id, title: r.title || '(untitled)', path: '/timeline',
+        note: [r.who, r.location].filter(Boolean).join(' · ') })),
+    src('character', 'Character sheets', chars.rows,
+      (r) => [['name', r.name], ['story', r.story], ['traits', r.traits], ['flaws', r.flaws],
+        ['goals', r.goals], ['public_info', r.public_info], ['private_info', r.private_info]],
+      (r) => ({ id: r.id, title: r.name || r.who, path: '/pc-sheet', note: r.who })),
+    src('dm-note', 'DM notes', notes.rows,
+      (r) => [['content', r.content]],
+      (r) => ({ id: r.id, title: r.who || 'DM note', path: '/pc-sheet',
+        note: r.dm_visible ? 'shared with the player' : 'private' })),
+    src('item', 'Items in play', items.rows,
+      (r) => [['name', r.name], ['flavor', r.flavor],
+        ['abilities', searchPlain(r.abilities)], ['type', r.type], ['rarity', r.rarity]],
+      (r) => ({ id: r.id, title: r.name, path: '/item-cards',
+        note: [r.type, r.rarity].filter(Boolean).join(' · ') })),
+    src('homebrew', 'Homebrew', brew.rows,
+      (r) => [['name', r.name], ...homebrewSearchText(r.data),
+        ['balance_note', r.balance_note]],
+      (r) => ({ id: r.id, title: r.name, path: '/homebrew',
+        note: [r.kind, r.is_public ? null : 'hidden from players'].filter(Boolean).join(' · ') })),
+    // A card carried through sessions once, not once per copy: the newest
+    // copy stands for the rest and names where they are (lib/sessionCopies).
+    src('session', 'Session prep', collapseCopies(cards.rows),
+      (r) => [['title', r.title], ['body', r.body]],
+      (r) => ({ id: r.id, title: r.title || '(untitled)', path: '/manage-campaigns',
+        note: [sessionName(r.session_no, r.session_title), SECTION_LABEL[r.section], r.state,
+          r.also.length ? `also in ${sessionRanges(r.also)}` : null]
+          .filter(Boolean).join(' · ') })),
+    src('backlog', 'Campaign backlog', backlog.rows,
+      (r) => [['title', r.title], ['body', r.body]],
+      (r) => ({ id: r.id, title: r.title || '(untitled)', path: '/manage-campaigns', note: r.state })),
+    src('evolution', 'Evolution', paths.rows,
+      (r) => [['title', r.title], ['body', r.body]],
+      (r) => ({ id: r.id, title: r.title || '(untitled)', path: '/manage-campaigns',
+        note: [r.who ?? 'the party', PATH_CATEGORY[r.category], PATH_STATE[r.state]]
+          .filter(Boolean).join(' · ') })),
+    src('connection', 'Char Tree connections', links.rows,
+      (r) => [['label', r.label], ['notes', r.notes], ['from', r.from_name], ['to', r.to_name]],
+      (r) => ({ id: r.id, title: `${r.from_name ?? '?'} → ${r.to_name ?? '?'}`, path: '/manage-campaigns',
+        note: [r.label, r.is_public ? null : 'hidden from players'].filter(Boolean).join(' · ') })),
+    src('lore', 'Lore', lore.rows,
+      (r) => [['name', r.name], ['description', r.description],
+        ['public_info', r.public_info], ['private_info', r.private_info]],
+      (r) => ({ id: r.id, title: r.name, path: '/manage-campaigns',
+        note: [r.kind, r.is_public ? null : 'hidden from players'].filter(Boolean).join(' · ') })),
+  ];
+}
+
 app.get('/api/campaigns/:campaignId/search', requireRole(['dm', 'admin']), async (req, res) => {
   const { campaignId } = req.params;
   const raw = String(req.query.q ?? '').trim();
@@ -5230,87 +5421,7 @@ app.get('/api/campaigns/:campaignId/search', requireRole(['dm', 'admin']), async
       return res.json({ query: raw, groups: [], tooShort: raw.length > 0 });
     }
 
-    const q = (sql) => pool.query(`${sql} LIMIT ${SEARCH_ROW_CAP}`, [campaignId]);
-    const [journal, camDiary, plDiary, locs, npcs, events, chars, notes, items, brew, cards, backlog,
-      paths, links] =
-      await Promise.all([
-        q(`SELECT j.id, j.title, j.body, j.category, j.dm_only, cp.player_name AS who,
-                  vp.player_name AS visible_to_name
-             FROM campaign_journal_entries j
-             LEFT JOIN campaign_players cp ON cp.id = j.player_id
-             LEFT JOIN campaign_players vp ON vp.id = j.visible_to
-            WHERE j.campaign_id = $1`),
-        q(`SELECT id, title, body, chapter, status
-             FROM campaign_diary_entries WHERE campaign_id = $1`),
-        q(`SELECT d.id, d.title, d.body, d.category, cp.player_name AS who
-             FROM player_diary_entries d
-             LEFT JOIN campaign_players cp ON cp.id = d.player_id
-            WHERE d.campaign_id = $1`),
-        q(`SELECT id, name, description, is_public
-             FROM campaign_locations WHERE campaign_id = $1`),
-        q(`SELECT n.id, n.name, n.description, n.public_info, n.private_info, n.is_public,
-                  l.name AS location
-             FROM campaign_npcs n
-             LEFT JOIN campaign_locations l ON l.id = n.current_location_id
-            WHERE n.campaign_id = $1`),
-        q(`SELECT e.id, e.title, e.description, e.location, e.year, e.day_of_year,
-                  cp.player_name AS who
-             FROM player_timeline_entries e
-             LEFT JOIN campaign_players cp ON cp.id = e.player_id
-            WHERE e.campaign_id = $1`),
-        q(`SELECT pc.player_id AS id, pc.name, pc.story, pc.traits, pc.flaws, pc.goals,
-                  pc.public_info, pc.private_info, cp.player_name AS who
-             FROM pc_characters pc
-             JOIN campaign_players cp ON cp.id = pc.player_id
-            WHERE cp.campaign_id = $1`),
-        // Two hops: a note hangs off pc_characters, which hangs off the player.
-        q(`SELECT n.id, n.content, n.dm_visible, cp.player_name AS who, pc.player_id
-             FROM pc_dm_notes n
-             JOIN pc_characters pc ON pc.id = n.character_id
-             JOIN campaign_players cp ON cp.id = pc.player_id
-            WHERE cp.campaign_id = $1`),
-        // Only the cards actually granted in this campaign — the DM's wider
-        // library is not campaign content and searching it here would mix the
-        // two. DISTINCT because one card can be held by several characters.
-        q(`SELECT DISTINCT ic.id, ic.name, ic.type, ic.rarity, ic.flavor, ic.abilities
-             FROM inventory_items inv
-             JOIN item_cards ic ON ic.id = inv.item_card_id
-            WHERE inv.campaign_id = $1 AND inv.item_card_id IS NOT NULL`),
-        // The homebrew this campaign uses — not the DM's whole library, for
-        // the same reason as the items above.
-        q(`SELECT e.id, e.kind, e.name, e.data, e.balance_note, ch.is_public
-             FROM campaign_homebrew ch
-             JOIN homebrew_entries e ON e.id = ch.entry_id
-            WHERE ch.campaign_id = $1`),
-        // Session prep: every card in every session — the DM's own planning,
-        // which is most of what a DM goes looking for ("where did I put the
-        // tritons?"). Newest session first, so a thread carried forward is
-        // found where it lives now before its older copies.
-        q(`SELECT i.id, i.parent_id, i.title, i.body, i.section, i.state,
-                  s.session_no, s.title AS session_title
-             FROM campaign_session_items i
-             JOIN campaign_sessions s ON s.id = i.session_id
-            WHERE i.campaign_id = $1
-            ORDER BY s.session_no DESC NULLS LAST, s.id DESC, i.position ASC, i.id ASC`),
-        q(`SELECT id, title, body, state
-             FROM campaign_pendings WHERE campaign_id = $1
-            ORDER BY position ASC, id ASC`),
-        // Evolution: each character's learning paths, teachers and homebrew
-        // plans — and the party's own, which belong to no seat.
-        // Named by the character, as the table knows them; the seat's name
-        // only when no sheet has one yet.
-        q(`SELECT p.id, p.title, p.body, p.category, p.state, ${EVOLUTION_WHO} AS who
-             FROM character_paths p
-             LEFT JOIN campaign_players cp ON cp.id = p.player_id
-            WHERE p.campaign_id = $1
-            ORDER BY p.position ASC, p.id ASC`),
-        // Char Tree connections, with both ends named so "who owes Borgun"
-        // finds the line by either name as well as by its label and notes.
-        q(`SELECT r.id, r.label, r.notes, r.is_public,
-                  ${connectionEnd('from')} AS from_name, ${connectionEnd('to')} AS to_name
-             FROM character_relationships r
-            WHERE r.campaign_id = $1`),
-      ]);
+    const sources = await campaignTextSources(campaignId);
 
     /** Build one group: match every row, keep the hits, cap the list. */
     const group = (kind, label, rows, toFields, toHit) => {
@@ -5323,81 +5434,66 @@ app.get('/api/campaigns/:campaignId/search', requireRole(['dm', 'admin']), async
       return { kind, label, total: hits.length, hits };
     };
 
-    const groups = [
-      group('journal', 'Journal', journal.rows,
-        (r) => [['title', r.title], ['body', r.body], ['category', r.category]],
-        (r) => ({ id: r.id, title: r.title || '(untitled)', path: '/pc-sheet',
-          note: [r.who, r.category,
-            r.dm_only ? (r.visible_to_name ? `Only ${r.visible_to_name}` : 'DM only') : null,
-          ].filter(Boolean).join(' · ') })),
-      group('diary', 'Campaign diary', camDiary.rows,
-        (r) => [['title', r.title], ['body', r.body], ['chapter', r.chapter]],
-        (r) => ({ id: r.id, title: r.title || '(untitled)', path: '/diary',
-          note: [r.chapter, r.status === 'draft' ? 'draft' : null].filter(Boolean).join(' · ') })),
-      group('player-diary', 'Player diaries', plDiary.rows,
-        (r) => [['title', r.title], ['body', r.body], ['category', r.category]],
-        (r) => ({ id: r.id, title: r.title || '(untitled)', path: '/diary',
-          note: [r.who, r.category].filter(Boolean).join(' · ') })),
-      group('location', 'Locations', locs.rows,
-        (r) => [['name', r.name], ['description', r.description]],
-        (r) => ({ id: r.id, title: r.name, path: '/manage-campaigns',
-          note: r.is_public ? null : 'hidden from players' })),
-      // private_info included: this route is DM-only, and notes the DM wrote
-      // about an NPC are exactly what they are searching for.
-      group('npc', 'NPCs', npcs.rows,
-        (r) => [['name', r.name], ['description', r.description],
-          ['public_info', r.public_info], ['private_info', r.private_info]],
-        (r) => ({ id: r.id, title: r.name, path: '/manage-campaigns',
-          note: [r.location, r.is_public ? null : 'not yet met'].filter(Boolean).join(' · ') || null })),
-      group('event', 'Timeline', events.rows,
-        (r) => [['title', r.title], ['description', r.description], ['location', r.location]],
-        (r) => ({ id: r.id, title: r.title || '(untitled)', path: '/timeline',
-          note: [r.who, r.location].filter(Boolean).join(' · ') })),
-      group('character', 'Character sheets', chars.rows,
-        (r) => [['name', r.name], ['story', r.story], ['traits', r.traits], ['flaws', r.flaws],
-          ['goals', r.goals], ['public_info', r.public_info], ['private_info', r.private_info]],
-        (r) => ({ id: r.id, title: r.name || r.who, path: '/pc-sheet', note: r.who })),
-      group('dm-note', 'DM notes', notes.rows,
-        (r) => [['content', r.content]],
-        (r) => ({ id: r.id, title: r.who || 'DM note', path: '/pc-sheet',
-          note: r.dm_visible ? 'shared with the player' : 'private' })),
-      group('item', 'Items in play', items.rows,
-        (r) => [['name', r.name], ['flavor', r.flavor],
-          ['abilities', searchPlain(r.abilities)], ['type', r.type], ['rarity', r.rarity]],
-        (r) => ({ id: r.id, title: r.name, path: '/item-cards',
-          note: [r.type, r.rarity].filter(Boolean).join(' · ') })),
-      group('homebrew', 'Homebrew', brew.rows,
-        (r) => [['name', r.name], ...homebrewSearchText(r.data),
-          ['balance_note', r.balance_note]],
-        (r) => ({ id: r.id, title: r.name, path: '/homebrew',
-          note: [r.kind, r.is_public ? null : 'hidden from players'].filter(Boolean).join(' · ') })),
-      // A card carried through sessions once, not once per copy: the newest
-      // copy stands for the rest and names where they are (lib/sessionCopies).
-      group('session', 'Session prep', collapseCopies(cards.rows),
-        (r) => [['title', r.title], ['body', r.body]],
-        (r) => ({ id: r.id, title: r.title || '(untitled)', path: '/manage-campaigns',
-          note: [sessionName(r.session_no, r.session_title), SECTION_LABEL[r.section], r.state,
-            r.also.length ? `also in ${sessionRanges(r.also)}` : null]
-            .filter(Boolean).join(' · ') })),
-      group('backlog', 'Campaign backlog', backlog.rows,
-        (r) => [['title', r.title], ['body', r.body]],
-        (r) => ({ id: r.id, title: r.title || '(untitled)', path: '/manage-campaigns', note: r.state })),
-      group('evolution', 'Evolution', paths.rows,
-        (r) => [['title', r.title], ['body', r.body]],
-        (r) => ({ id: r.id, title: r.title || '(untitled)', path: '/manage-campaigns',
-          note: [r.who ?? 'the party', PATH_CATEGORY[r.category], PATH_STATE[r.state]]
-            .filter(Boolean).join(' · ') })),
-      group('connection', 'Char Tree connections', links.rows,
-        (r) => [['label', r.label], ['notes', r.notes], ['from', r.from_name], ['to', r.to_name]],
-        (r) => ({ id: r.id, title: `${r.from_name ?? '?'} → ${r.to_name ?? '?'}`, path: '/manage-campaigns',
-          note: [r.label, r.is_public ? null : 'hidden from players'].filter(Boolean).join(' · ') })),
-    ].filter((g) => g.hits.length);
+    const groups = sources
+      .map((x) => group(x.kind, x.label, x.rows, x.fields, x.hit))
+      .filter((g) => g.hits.length);
 
     res.json({
       query: raw,
       total: groups.reduce((n, g) => n + g.hits.length, 0),
       groups,
     });
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+/**
+ * Mentions: everywhere a `[[Name]]` link points at one thing.
+ *
+ * What a link's card lists under "Mentioned in", so the web of who-is-written-
+ * where shows without running a search. Reads exactly what Search reads
+ * (campaignTextSources) and answers in its shape, so a mention opens in the
+ * same reader as a search hit.
+ *
+ * `name` is matched as written, folded for case and accents — a misspelt link
+ * is its own name, never corrected (lib/mentions.js). `kind` narrows typed
+ * links (`[[npc:…]]`); `id` leaves the thing's own row out, so an NPC's
+ * description naming itself is not listed as a mention of it.
+ *
+ * DM only, like Search: the sources include DM-only journal entries, drafts,
+ * private notes and hidden NPCs. A player's version would need each source's
+ * own visibility rule; until then the card simply does not ask.
+ */
+const MENTION_KINDS = new Set(['npc', 'location', 'spell', 'creature', 'lore']);
+/** Which source holds a link target's own row. */
+const MENTION_SELF_SOURCE = { npc: 'npc', location: 'location', spell: 'homebrew', creature: 'homebrew', lore: 'lore' };
+
+app.get('/api/campaigns/:campaignId/mentions', requireRole(['dm', 'admin']), async (req, res) => {
+  const { campaignId } = req.params;
+  const name = String(req.query.name ?? '').trim().slice(0, 200);
+  const kind = MENTION_KINDS.has(req.query.kind) ? req.query.kind : null;
+  const selfId = Number.parseInt(req.query.id, 10) || null;
+  try {
+    if (!await dmOwnsCampaign(campaignId, req.session.userId, req.session.role))
+      return res.status(403).json({ error: 'Access denied' });
+    if (!mentionFold(name)) return res.json({ name, total: 0, groups: [] });
+
+    const sources = await campaignTextSources(campaignId);
+    const selfSource = kind ? MENTION_SELF_SOURCE[kind] : null;
+    const groups = [];
+    for (const x of sources) {
+      const hits = [];
+      let total = 0;
+      for (const r of x.rows) {
+        if (selfId && x.kind === selfSource && Number(r.id) === selfId) continue;
+        const m = mentionRow(x.fields(r), name, kind);
+        if (!m) continue;
+        total++;
+        // The count is every mention; the list is capped like Search's.
+        if (hits.length < SEARCH_GROUP_CAP) hits.push({ ...x.hit(r), excerpt: { text: m.text }, matched: m.field });
+      }
+      if (total) groups.push({ kind: x.kind, label: x.label, total, hits });
+    }
+    res.json({ name, total: groups.reduce((n, g) => n + g.total, 0), groups });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -5493,6 +5589,20 @@ app.get('/api/campaigns/:campaignId/search/:kind/:id', requireRole(['dm', 'admin
         r = { title: r.name, body: r.description, bodyFormat: 'markdown',
           meta: meta(['Type', r.size_type], ['Within', r.parent],
             ['Players', r.is_public ? 'can see this' : 'cannot see this']) };
+        break;
+      case 'lore':
+        r = await one(`SELECT name, kind, description, public_info, private_info, is_public
+                         FROM campaign_lore WHERE campaign_id = $1 AND id = $2`);
+        if (!r) break;
+        link = `/manage-campaigns?tab=lore&focus=${Number(id)}`;
+        r = {
+          title: r.name,
+          body: [r.description, r.public_info && `**What the party knows**\n\n${r.public_info}`,
+            r.private_info && `**Your notes**\n\n${r.private_info}`]
+            .filter(Boolean).join('\n\n') || null,
+          bodyFormat: 'markdown',
+          meta: meta(['Kind', r.kind], ['Players', r.is_public ? 'can see it' : 'have not been shown it']),
+        };
         break;
       case 'npc':
         // This route is DM-only, so private_info is included — it is the one
@@ -5694,6 +5804,7 @@ app.get('/api/campaigns/:campaignId/search/:kind/:id', requireRole(['dm', 'admin
       character: '/pc-sheet', 'dm-note': '/pc-sheet', item: '/item-cards',
       homebrew: '/homebrew', session: '/manage-campaigns?tab=sessions', backlog: '/manage-campaigns?tab=sessions',
       evolution: '/manage-campaigns?tab=evolution', connection: '/manage-campaigns?tab=chartree',
+      lore: '/manage-campaigns?tab=lore',
     };
     res.json({ kind, id: Number(id), ...r, path: link ?? MODULE[kind] ?? '/' });
   } catch (e) { res.status(500).json({ error: e.message }); }
@@ -5726,7 +5837,7 @@ app.get('/api/campaigns/:campaignId/link-targets', requireAuth, async (req, res)
     const isDM = await isCampaignDm(campaignId, req.session.userId, req.session.role);
 
     const hb = await homebrewReadable(campaignId, req.session.userId, req.session.role);
-    const [locs, npcs, chars, brew] = await Promise.all([
+    const [locs, npcs, chars, brew, lore] = await Promise.all([
       pool.query(
         `SELECT id, name, description, size_type, parent_id
            FROM campaign_locations
@@ -5767,9 +5878,26 @@ app.get('/api/campaigns/:campaignId/link-targets', requireAuth, async (req, res)
           ORDER BY e.name ASC`,
         [campaignId, ...hb.params],
       ),
+      // Lore: organizations, gods and the rest. A player gets the revealed
+      // ones; the DM's own notes stay out for everyone (see the note above).
+      pool.query(
+        `SELECT id, kind, name, description, public_info, is_public
+           FROM campaign_lore
+          WHERE campaign_id = $1 ${isDM ? '' : 'AND is_public = true'}
+          ORDER BY name ASC`,
+        [campaignId],
+      ),
     ]);
 
-    res.json({ locations: locs.rows, npcs: npcs.rows, characters: chars.rows, homebrew: brew.rows.map((row) => homebrewForReader(row, hb.isDM)) });
+    res.json({
+      locations: locs.rows, npcs: npcs.rows, characters: chars.rows, lore: lore.rows,
+      homebrew: brew.rows.map((row) => homebrewForReader(row, hb.isDM)),
+      // Whether this reader gets "Mentioned in" on cards and a dashed link
+      // for an unresolved `[[Name]]`. The DM only: a player's unresolved name
+      // may be a hidden NPC, and a link for it would say so. The mentions
+      // route enforces this itself; this only saves the client a 403.
+      mentions: isDM,
+    });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -5797,7 +5925,7 @@ app.get('/api/campaigns/:campaignId/links', requireAuth, async (req, res) => {
 
     const isDM = await isCampaignDm(campaignId, req.session.userId, req.session.role);
 
-    const [maps, campaignTl, playerTl, npcRows, locRows] = await Promise.all([
+    const [maps, campaignTl, playerTl, npcRows, locRows, loreRows] = await Promise.all([
       pool.query(
         `SELECT jm.id, jm.name, jms.token, jms.created_at
            FROM journey_maps jm
@@ -5848,6 +5976,14 @@ app.get('/api/campaigns/:campaignId/links', requireAuth, async (req, res) => {
           ORDER BY name ASC`,
         [campaignId],
       ),
+      // Lore the party knows. Same rule, and never private_info.
+      pool.query(
+        `SELECT ${LORE_PLAYER_COLUMNS}
+           FROM campaign_lore
+          WHERE campaign_id = $1 ${isDM ? '' : 'AND is_public = true'}
+          ORDER BY LOWER(name) ASC`,
+        [campaignId],
+      ),
     ]);
 
     res.json({
@@ -5874,6 +6010,7 @@ app.get('/api/campaigns/:campaignId/links', requireAuth, async (req, res) => {
       // are carried here rather than fetched per row.
       npcs: npcRows.rows,
       places: locRows.rows,
+      lore: loreRows.rows,
     });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
@@ -6331,7 +6468,11 @@ app.get('/api/campaigns/:campaignId/npcs/:npcId/relationships', requireRole(['dm
           [campaignId, npcIds])
         : { rows: [] },
       playerIds.length
-        ? pool.query('SELECT id, player_name FROM campaign_players WHERE campaign_id=$1 AND id = ANY($2::int[])',
+        // The character's name, not the seat's: the seat is never renamed.
+        ? pool.query(`SELECT cp.id, COALESCE(NULLIF(pc.name, ''), cp.player_name) AS player_name
+                        FROM campaign_players cp
+                        LEFT JOIN pc_characters pc ON pc.player_id = cp.id
+                       WHERE cp.campaign_id=$1 AND cp.id = ANY($2::int[])`,
           [campaignId, playerIds])
         : { rows: [] },
       // A character's relative — a named person on the Char Tree, so an
@@ -6382,6 +6523,106 @@ app.get('/api/campaigns/:campaignId/npcs/:npcId/relationships', requireRole(['dm
       });
     }
     res.json(out);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// ─── Lore ───────────────────────────────────────────────────────────────────
+//
+// Organizations, factions, gods and the rest — the things with no table of
+// their own. Same rules as NPCs: the DM writes them, a player reads only the
+// revealed ones and never `private_info`.
+
+/** The kinds a lore entry can be. Mirrored by the Lore tab's LORE_KINDS. */
+const LORE_KINDS = ['organization', 'faction', 'deity', 'group', 'event', 'item', 'other'];
+const loreKind = (k) => (LORE_KINDS.includes(k) ? k : 'other');
+/** What a player may read of a lore entry. */
+const LORE_PLAYER_COLUMNS = 'id, kind, name, description, public_info, is_public';
+/** The text fields, trimmed to null, capped like an NPC's. */
+const loreText = (v) => (typeof v === 'string' && v.trim() ? v.slice(0, 20000) : null);
+
+app.get('/api/campaigns/:campaignId/lore', requireRole(['dm', 'player']), async (req, res) => {
+  try {
+    if (!await canAccessCampaign(req.params.campaignId, req.session.userId, req.session.role))
+      return res.status(403).json({ error: 'Access denied' });
+    const isDM = await isCampaignDm(req.params.campaignId, req.session.userId, req.session.role);
+    const r = await pool.query(
+      isDM
+        ? 'SELECT * FROM campaign_lore WHERE campaign_id = $1 ORDER BY LOWER(name) ASC'
+        : `SELECT ${LORE_PLAYER_COLUMNS} FROM campaign_lore
+            WHERE campaign_id = $1 AND is_public = true ORDER BY LOWER(name) ASC`,
+      [req.params.campaignId],
+    );
+    res.json(r.rows);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.post('/api/campaigns/:campaignId/lore', requireRole(['dm', 'admin']), async (req, res) => {
+  const { name, kind, description, public_info, private_info, is_public } = req.body ?? {};
+  const clean = String(name ?? '').trim().slice(0, 255);
+  if (!clean) return res.status(400).json({ error: 'Name required' });
+  try {
+    if (!await dmOwnsCampaign(req.params.campaignId, req.session.userId, req.session.role))
+      return res.status(403).json({ error: 'Access denied' });
+    const r = await pool.query(
+      `INSERT INTO campaign_lore (campaign_id, kind, name, description, public_info, private_info, is_public)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+      [req.params.campaignId, loreKind(kind), clean, loreText(description), loreText(public_info),
+        loreText(private_info), is_public === true],
+    );
+    res.json(r.rows[0]);
+  } catch (e) {
+    if (e.code === '23505') return res.status(409).json({ error: 'Lore with that name already exists' });
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.put('/api/campaigns/:campaignId/lore/:loreId', requireRole(['dm', 'admin']), async (req, res) => {
+  const { name, kind, description, public_info, private_info } = req.body ?? {};
+  const clean = String(name ?? '').trim().slice(0, 255);
+  if (!clean) return res.status(400).json({ error: 'Name required' });
+  try {
+    if (!await dmOwnsCampaign(req.params.campaignId, req.session.userId, req.session.role))
+      return res.status(403).json({ error: 'Access denied' });
+    const r = await pool.query(
+      `UPDATE campaign_lore
+          SET name=$1, kind=$2, description=$3, public_info=$4, private_info=$5,
+              updated_at=CURRENT_TIMESTAMP
+        WHERE id=$6 AND campaign_id=$7 RETURNING *`,
+      [clean, loreKind(kind), loreText(description), loreText(public_info), loreText(private_info),
+        req.params.loreId, req.params.campaignId],
+    );
+    if (!r.rows.length) return res.status(404).json({ error: 'Lore entry not found' });
+    res.json(r.rows[0]);
+  } catch (e) {
+    if (e.code === '23505') return res.status(409).json({ error: 'Lore with that name already exists' });
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.patch('/api/campaigns/:campaignId/lore/:loreId/visibility', requireRole(['dm', 'admin']), async (req, res) => {
+  try {
+    if (!await dmOwnsCampaign(req.params.campaignId, req.session.userId, req.session.role))
+      return res.status(403).json({ error: 'Access denied' });
+    const r = await pool.query(
+      `UPDATE campaign_lore SET is_public = NOT is_public, updated_at=CURRENT_TIMESTAMP
+        WHERE id=$1 AND campaign_id=$2 RETURNING *`,
+      [req.params.loreId, req.params.campaignId],
+    );
+    if (!r.rows.length) return res.status(404).json({ error: 'Lore entry not found' });
+    res.json(r.rows[0]);
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+app.delete('/api/campaigns/:campaignId/lore/:loreId', requireRole(['dm', 'admin']), async (req, res) => {
+  try {
+    if (!await dmOwnsCampaign(req.params.campaignId, req.session.userId, req.session.role))
+      return res.status(403).json({ error: 'Access denied' });
+    // Nothing references a lore entry by id: links in prose are by name, so
+    // deleting one turns its mentions back into dashed names, nothing breaks.
+    const r = await pool.query('DELETE FROM campaign_lore WHERE id=$1 AND campaign_id=$2 RETURNING id',
+      [req.params.loreId, req.params.campaignId]);
+    if (!r.rows.length) return res.status(404).json({ error: 'Lore entry not found' });
+    res.json({ success: true });
   } catch (e) { res.status(500).json({ error: e.message }); }
 });
 
@@ -9093,7 +9334,7 @@ app.get('/api/campaigns/:campaignId/char-tree', requireRole(['dm', 'admin']), as
     );
     // All pc_relationships for all players in this campaign
     const rels = await pool.query(
-      `SELECT pr.*, cp.id as player_id, cp.player_name
+      `SELECT pr.*, cp.id as player_id, cp.player_name, pcc.name AS char_name
        FROM pc_relationships pr
        JOIN pc_characters pcc ON pcc.id = pr.character_id
        JOIN campaign_players cp ON cp.id = pcc.player_id
@@ -10003,6 +10244,12 @@ app.get('/api/campaigns/:id/export', requireRole(['dm']), async (req, res) => {
     const npcNameById = {};
     for (const n of npcsRes.rows) npcNameById[n.id] = n.name;
 
+    // Lore. By name like NPCs, never by id — nothing in the bundle points at
+    // a lore entry except `[[Name]]` links in prose, which are names already.
+    const loreRes = await pool.query(
+      `SELECT kind, name, description, public_info, private_info, is_public
+         FROM campaign_lore WHERE campaign_id=$1 ORDER BY LOWER(name) ASC`, [id]);
+
     /**
      * Gear: the cards this campaign actually has in play, plus every other
      * tier of their chains.
@@ -10394,7 +10641,8 @@ app.get('/api/campaigns/:id/export', requireRole(['dm']), async (req, res) => {
       // 13 `visible_to_players` on every timeline and party event.
       // 14: each relationship's `npc_ref` / `backstory_only`, each NPC's `origin`.
       // 15: each relationship's `npc_link_revealed`.
-      version: 15,
+      // 16: `lore` — organizations, factions, gods and the rest.
+      version: 16,
       exported_at: new Date().toISOString(),
       type: 'campaign',
       item_cards: cardsOut,
@@ -10428,6 +10676,12 @@ app.get('/api/campaigns/:id/export', requireRole(['dm']), async (req, res) => {
         // tell "no stat block" from "an empty one" — the same distinction
         // the GET route makes with `exists`.
         ...(n.stats_json ? { sheet: n.stats_json } : {}),
+      })),
+      // `is_public` raw, as for NPCs: absent must stay distinguishable from false.
+      lore: loreRes.rows.map((l) => ({
+        kind: l.kind, name: l.name, description: l.description || null,
+        public_info: l.public_info || null, private_info: l.private_info || null,
+        is_public: l.is_public,
       })),
       locations: locsOut,
       players: playersOut,
@@ -10490,7 +10744,7 @@ function linkRevealedFromBundle(rel, bundleNpcs) {
 app.post('/api/campaigns/import', requireRole(['dm']), async (req, res) => {
   const bundle = req.body;
   if (bundle.type !== 'campaign') return res.status(400).json({ error: 'Not a campaign export file' });
-  const { campaign, players = [], locations = [], npcs = [], cross_connections = [], journey_maps = [], dm_timelines = [], party_events = [], campaign_diary = [], campaign_journal = [], sessions = [], surveys = [], pendings = [], character_paths = [] } = bundle;
+  const { campaign, players = [], locations = [], npcs = [], lore = [], cross_connections = [], journey_maps = [], dm_timelines = [], party_events = [], campaign_diary = [], campaign_journal = [], sessions = [], surveys = [], pendings = [], character_paths = [] } = bundle;
   if (!campaign?.name || !String(campaign.name).trim()) return res.status(400).json({ error: 'Missing campaign name' });
   const name = String(campaign.name).trim();
   {
@@ -10643,6 +10897,22 @@ app.post('/api/campaigns/import', requireRole(['dm']), async (req, res) => {
           [r.rows[0].id, JSON.stringify(validateStats(sheet))],
         );
       }
+    }
+
+    // 3b. Lore. Hidden unless the file says otherwise (`=== true`), as for
+    // NPCs, so a hand-edited file cannot publish what its keys left out.
+    for (const l of Array.isArray(lore) ? lore : []) {
+      const name = String(l?.name ?? '').trim().slice(0, 255);
+      if (!name) continue;
+      await client.query(
+        `INSERT INTO campaign_lore (campaign_id, kind, name, description, public_info, private_info, is_public)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)
+         ON CONFLICT (campaign_id, LOWER(name)) DO UPDATE SET
+           kind=EXCLUDED.kind, description=EXCLUDED.description, public_info=EXCLUDED.public_info,
+           private_info=EXCLUDED.private_info, is_public=EXCLUDED.is_public`,
+        [newId, loreKind(l.kind), name, loreText(l.description), loreText(l.public_info),
+          loreText(l.private_info), l.is_public === true],
+      );
     }
 
     // 4. Users lookup
@@ -11165,7 +11435,7 @@ app.post('/api/campaigns/:campaignId/import-into', requireRole(['dm', 'admin']),
       return res.status(403).json({ error: 'Access denied' });
 
     const cid = parseInt(campaignId, 10);
-    const report = { locations: null, npcs: null, journal: null, diary: null,
+    const report = { locations: null, npcs: null, lore: null, journal: null, diary: null,
       sessions: null, surveys: null, pendings: null, character_paths: null, skipped: [] };
     for (const [key, why] of [['players', 'player sheets, stats and timelines'],
       ['journey_maps', 'maps'], ['dm_timelines', 'DM timelines'],
@@ -11304,6 +11574,30 @@ app.post('/api/campaigns/:campaignId/import-into', requireRole(['dm', 'admin']),
         removed += 1;
       }
       report.npcs = { added, updated, removed, kept };
+    }
+
+    // ── Lore: matched by name and updated, never removed. A lore entry has
+    // nothing pointing at it but names in prose, so leaving the campaign's
+    // own entries alone costs nothing and loses nothing. ──
+    if (Array.isArray(bundle.lore)) {
+      let added = 0; let updated = 0;
+      for (const l of bundle.lore) {
+        const name = String(l?.name ?? '').trim().slice(0, 255);
+        if (!name) continue;
+        const r = await client.query(
+          `INSERT INTO campaign_lore (campaign_id, kind, name, description, public_info, private_info, is_public)
+           VALUES ($1,$2,$3,$4,$5,$6,$7)
+           ON CONFLICT (campaign_id, LOWER(name)) DO UPDATE SET
+             name=EXCLUDED.name, kind=EXCLUDED.kind, description=EXCLUDED.description,
+             public_info=EXCLUDED.public_info, private_info=EXCLUDED.private_info,
+             is_public=EXCLUDED.is_public, updated_at=CURRENT_TIMESTAMP
+           RETURNING (xmax = 0) AS inserted`,
+          [cid, loreKind(l.kind), name, loreText(l.description), loreText(l.public_info),
+            loreText(l.private_info), l.is_public === true],
+        );
+        if (r.rows[0]?.inserted) added += 1; else updated += 1;
+      }
+      report.lore = { added, updated };
     }
 
     // ── Journal and diary: a full swap, like the standalone diary import. ──
@@ -13307,6 +13601,37 @@ async function initializeDatabase() {
     // Migrate: per-pin icon scale (1 = default) so each pin can be sized to fit the map art.
     await pool.query(`
       ALTER TABLE journey_map_locations ADD COLUMN IF NOT EXISTS icon_scale FLOAT NOT NULL DEFAULT 1;
+    `);
+
+    /*
+     * Lore: the things a campaign talks about that have no table of their own —
+     * organizations, factions, gods, groups, undated events, notable items.
+     *
+     * The NPC model on purpose: a description, what the party knows, the DM's
+     * own notes, and a reveal switch that starts HIDDEN, like an NPC — a lore
+     * entry is the DM's until they show it. Names unique per campaign,
+     * case-insensitively, because `[[Name]]` resolves by name.
+     *
+     * `kind` is checked in the routes (LORE_KINDS) rather than by a CHECK
+     * constraint, so adding a kind is one line and never a migration.
+     */
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS campaign_lore (
+        id           SERIAL PRIMARY KEY,
+        campaign_id  INTEGER NOT NULL REFERENCES campaigns(id) ON DELETE CASCADE,
+        kind         VARCHAR(20) NOT NULL DEFAULT 'other',
+        name         VARCHAR(255) NOT NULL,
+        description  TEXT,
+        public_info  TEXT,
+        private_info TEXT,
+        is_public    BOOLEAN NOT NULL DEFAULT false,
+        created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    await pool.query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS campaign_lore_campaign_name_unique
+      ON campaign_lore (campaign_id, LOWER(name));
     `);
 
     // Character relationship trees (DM-only cross-player connections)

@@ -18,12 +18,16 @@
  * anyone outside it.
  */
 import { useCallback, useEffect, useState } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 
 import { Spinner } from '@/components/ui';
 import CrossLinkPopover from '@/components/CrossLinkPopover';
 import { campaignsApi } from '@/api/campaigns';
 import { useToast } from '@/hooks/useToast';
 import { useCrossLinks } from '@/hooks/useCrossLinks';
+import { pointOf } from '@/data/placeCard';
+import { loreKind } from '@/data/lore';
+import { useAuth } from '@/contexts/AuthContext';
 
 /** When it was shared. The date alone — the hour is never the question. */
 function sharedOn(iso) {
@@ -74,7 +78,7 @@ function EntityRow({ icon, row, kind, onOpen }) {
   return (
     <button
       type="button"
-      onClick={(e) => onOpen({ target: { ...row, kind }, at: { x: e.clientX, y: e.clientY } })}
+      onClick={(e) => onOpen({ target: { ...row, kind }, at: pointOf(e) })}
       className="w-full text-left bg-surface2 border border-border rounded-sm px-3 py-2
                  flex items-start gap-3 hover:border-[var(--gold-dim)] transition-colors"
     >
@@ -112,15 +116,41 @@ function EntityRow({ icon, row, kind, onOpen }) {
  */
 const ENTITY_COLUMNS = 'columns-1 sm:columns-2 lg:columns-3 xl:columns-4 gap-2';
 
-function Section({ title, hint, children }) {
+/*
+ * Folded sections, as on Home: per browser and per account, so the DM's
+ * laptop at the table does not hand one person's folds to the next. Not per
+ * campaign — the four sections are the same in every one, and a player who
+ * never reads Places wants it folded everywhere.
+ */
+const foldedKey = (user) => `campaign-links-folded:${user?.id ?? 'guest'}`;
+
+function readFolded(key) {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) ?? '[]');
+    return new Set(Array.isArray(v) ? v : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function Section({ title, hint, open, onToggle, children }) {
   return (
     <section>
-      <h3 className="font-display uppercase tracking-widest text-[0.65rem] text-gold
-                     border-b border-[var(--gold-dim)] mb-2 pb-1">
-        {title}
-      </h3>
-      {hint && <p className="text-[0.65rem] text-text-muted italic mb-2">{hint}</p>}
-      {children}
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="w-full flex items-center gap-1.5 text-left border-b border-[var(--gold-dim)] mb-2 pb-1 group"
+      >
+        <span className="text-text-muted group-hover:text-gold">
+          {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+        </span>
+        <h3 className="font-display uppercase tracking-widest text-[0.65rem] text-gold">
+          {title}
+        </h3>
+      </button>
+      {open && hint && <p className="text-[0.65rem] text-text-muted italic mb-2">{hint}</p>}
+      {open && children}
     </section>
   );
 }
@@ -128,13 +158,29 @@ function Section({ title, hint, children }) {
 export default function CampaignLinksTab({ campaignId }) {
   const { toast } = useToast();
   const [links, setLinks] = useState(null);
+  const { user } = useAuth();
+  const key = foldedKey(user);
+  const [foldedFor, setFoldedFor] = useState(() => ({ key, set: readFolded(key) }));
+  // Another account on this browser: their folds, read during render so the
+  // previous account's never flash.
+  if (foldedFor.key !== key) setFoldedFor({ key, set: readFolded(key) });
+  const folded = foldedFor.set;
+  const fold = (id) => ({
+    open: !folded.has(id),
+    onToggle: () => setFoldedFor((prev) => {
+      const next = new Set(prev.set);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      try { localStorage.setItem(prev.key, JSON.stringify([...next])); } catch { /* private window */ }
+      return { ...prev, set: next };
+    }),
+  });
   const [loading, setLoading] = useState(false);
   // The card opened by clicking a person or a place.
   const [card, setCard] = useState(null);   // { target, at } | null
   // A `[[Name]]` inside a card's own text opens that card in its place.
   const { index: linkIndex, targetFor } = useCrossLinks(campaignId);
-  const openLink = useCallback(({ kind, id }, e) => {
-    const hit = targetFor({ kind, id });
+  const openLink = useCallback(({ kind, id, name }, e) => {
+    const hit = targetFor({ kind, id, name });
     if (hit) setCard({ target: hit, at: { x: e.clientX, y: e.clientY } });
   }, [targetFor]);
 
@@ -145,7 +191,7 @@ export default function CampaignLinksTab({ campaignId }) {
       setLinks(await campaignsApi.listLinks(campaignId));
     } catch (e) {
       toast(e?.message || String(e), 'error');
-      setLinks({ maps: [], timelines: [], npcs: [], places: [] });
+      setLinks({ maps: [], timelines: [], npcs: [], places: [], lore: [] });
     } finally { setLoading(false); }
   }, [campaignId, toast]);
 
@@ -160,8 +206,8 @@ export default function CampaignLinksTab({ campaignId }) {
     );
   }
 
-  const { maps = [], timelines = [], npcs = [], places = [] } = links;
-  const nothing = !maps.length && !timelines.length && !npcs.length && !places.length;
+  const { maps = [], timelines = [], npcs = [], places = [], lore = [] } = links;
+  const nothing = !maps.length && !timelines.length && !npcs.length && !places.length && !lore.length;
 
   return (
     <div className="flex flex-col gap-5">
@@ -181,7 +227,7 @@ export default function CampaignLinksTab({ campaignId }) {
       {/* A column, as asked — one card per line rather than a grid, because a
           map name plus the date it was shared does not fit a narrow tile. */}
       {!!maps.length && (
-        <Section title={`🗺 Journey maps (${maps.length})`}>
+        <Section title={`🗺 Journey maps (${maps.length})`} {...fold('maps')}>
           <div className="flex flex-col gap-2">
             {maps.map((m) => (
               <LinkCard
@@ -198,7 +244,7 @@ export default function CampaignLinksTab({ campaignId }) {
       )}
 
       {!!timelines.length && (
-        <Section title={`📜 Timelines (${timelines.length})`}>
+        <Section title={`📜 Timelines (${timelines.length})`} {...fold('timelines')}>
           <div className="flex flex-col gap-2">
             {timelines.map((t) => (
               <LinkCard
@@ -222,6 +268,7 @@ export default function CampaignLinksTab({ campaignId }) {
       {!!npcs.length && (
         <Section
           title={`🧟 People (${npcs.length})`}
+          {...fold('people')}
           hint="Who you have met. Click one to read what you know about them."
         >
           <div className={ENTITY_COLUMNS}>
@@ -237,6 +284,7 @@ export default function CampaignLinksTab({ campaignId }) {
       {!!places.length && (
         <Section
           title={`📍 Places (${places.length})`}
+          {...fold('places')}
           hint="Where you have been, or heard of. Click one to read about it."
         >
           <div className={ENTITY_COLUMNS}>
@@ -250,6 +298,28 @@ export default function CampaignLinksTab({ campaignId }) {
                 kind="location"
                 onOpen={setCard}
               />
+              </div>
+            ))}
+          </div>
+        </Section>
+      )}
+
+      {!!lore.length && (
+        <Section
+          title={`📚 Lore (${lore.length})`}
+          hint="Organizations, factions, gods and more that you know of. Click one to read about it."
+          {...fold('lore')}
+        >
+          <div className={ENTITY_COLUMNS}>
+            {lore.map((l) => (
+              <div key={l.id} className="break-inside-avoid mb-2">
+                <EntityRow
+                  icon={loreKind(l.kind).icon}
+                  // `kind` is the list it is from; the entry's own kind rides as lore_kind.
+                  row={{ ...l, lore_kind: l.kind, size_type: loreKind(l.kind).label }}
+                  kind="lore"
+                  onOpen={setCard}
+                />
               </div>
             ))}
           </div>

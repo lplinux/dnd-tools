@@ -35,3 +35,17 @@ export function placeCard({ x, y, width, height, vw, vh, gap = CARD_GAP }) {
     top: Math.max(gap, Math.min(top, vh - height - gap)),
   };
 }
+
+/**
+ * Where a card should open from, for a click OR a key press.
+ *
+ * A pointer gives clientX/clientY. Enter or Space on a focused link or button
+ * gives 0,0, and a card placed there opened in the top-left corner, far from
+ * the thing the reader was on. Then the element itself is the anchor: its
+ * lower-left corner, so the card opens just below it.
+ */
+export function pointOf(e, el = e?.currentTarget) {
+  if (e && (e.clientX || e.clientY)) return { x: e.clientX, y: e.clientY };
+  const r = el?.getBoundingClientRect?.();
+  return r ? { x: r.left, y: r.bottom } : null;
+}

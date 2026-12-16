@@ -132,9 +132,9 @@ export default function NpcsTab({ npcs, locations = [], campaignId, actions, foc
   // An NPC link opens the full row from this tab (your private notes included,
   // which the link index does not carry); anything else comes from the index.
   const { targets: linkTargets, index: linkIndex, targetFor } = useCrossLinks(campaignId);
-  const openLink = useCallback(({ kind, id }, e) => {
+  const openLink = useCallback(({ kind, id, name }, e) => {
     const own = kind === 'npc' ? npcs.find((x) => String(x.id) === String(id)) : null;
-    const hit = own ? { ...own, kind: 'npc' } : targetFor({ kind, id });
+    const hit = own ? { ...own, kind: 'npc' } : targetFor({ kind, id, name });
     if (hit) setCard({ target: hit, at: { x: e.clientX, y: e.clientY } });
   }, [npcs, targetFor]);
   // Arriving from Search on one NPC: the list narrowed to them and their card
@@ -146,7 +146,8 @@ export default function NpcsTab({ npcs, locations = [], campaignId, actions, foc
     focused.current = focusId;
     setFLoc(''); setFLife(''); setFMet(''); setFOrigin('');
     setQuery(n.name);
-    setCard({ target: { ...n, kind: 'npc' }, at: { x: window.innerWidth / 2, y: 160 } });
+    // No pointer to open beside: centred (CrossLinkPopover, at = null).
+    setCard({ target: { ...n, kind: 'npc' }, at: null });
   }, [focusId, npcs]);
   // The NPC whose stat block is open, and that sheet once it has loaded.
   const [sheetFor, setSheetFor] = useState(null);

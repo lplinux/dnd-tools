@@ -12,38 +12,82 @@ Already confirmed by you in use: the **campaign and player export/import round-t
 PC Sheet / Journey Map / Manage Campaign fix batch that went with it.
 ---
 
+## Character names in relationships
+
+A seat's name is set once and can't be renamed; relationships now show the sheet's Name instead.
+
+- [ ] **PC Sheet → Relationships** — a line to another player character shows their sheet Name.
+- [ ] **An NPC's card → relationships** — a player character it knows shows by sheet Name.
+- [ ] **Char Tree** — the player chips, the connection pickers and the connection list show sheet
+      Names; the people filter finds a character by either name.
+- [ ] **DM timeline actors** — players and their relatives are labelled with the sheet Name.
+
+---
+
+## Lore
+
+Checked live against a scratch database (create, duplicate name, edit, reveal, link targets,
+mentions, Search, Campaign Links, export, import as new and into, delete, and a player's view).
+What is left is the browser.
+
+### Wants your eyes in the browser
+
+- [ ] **Manage Campaigns → 📚 Lore** — add an entry with a kind; it appears with a lock (hidden).
+      Edit it: the three text fields offer `[[` suggestions.
+- [ ] **Type `[[` anywhere** — the lore entry is offered (📚), and the link opens its card with its kind.
+- [ ] **Open a dashed `[[name]]`** — **Create a Lore entry** turns the card into the entry's card,
+      and the dashed links on the page become real links without a reload.
+- [ ] **Edit in Lore** on a lore card — the card closes and that entry's edit form opens, from any
+      page and from the Lore tab itself; doing it twice for the same entry works both times.
+- [ ] **Reveal one, then as a player** — its `[[link]]` works, it is in Campaign Links → Lore, and
+      the card has no "Your notes".
+- [ ] **Rename or delete one** — its old links turn dashed; nothing errors.
+- [ ] **Export, then import** (new campaign, and into an existing one) — lore comes across; the
+      import-into toast reports lore added/updated.
+
+---
+
+## Mentioned in, and unresolved names
+
+### Wants your eyes in the browser
+
+- [ ] **Open an NPC's card** from any `[[link]]` — **Mentioned in (n)** lists the entries that link to
+      them, each with its sentence. The NPC's own description is not listed.
+- [ ] **Click a mention** — it opens inside the same card (wider), name marked; **← Back to …**
+      returns to the card; **Open in the module ↗** goes to it.
+- [ ] **Follow a link inside a card, then inside a mention** — each is a step in the same card, which
+      stays put; ← Back walks back one step at a time; ✕ / Escape close the whole trail.
+- [ ] **Arrive from Search** on an NPC or place — its card opens centred.
+- [ ] **Tab to a `[[link]]` and press Enter** (or a Campaign Links row) — the card opens beside it,
+      not in the top-left corner.
+- [ ] **Write `[[Some Organization]]`** (no NPC or place by that name) in two places — it shows
+      dashed; its card says it is only mentioned and lists both.
+- [ ] **A misspelling** like `[[Iron Cirlce]]` — its own card, one mention, not merged.
+- [ ] **A party member's `[[Name]]`** — dashed; the card says it is a character in the party.
+- [ ] **Inside a mention being read**, click a dashed name — that name's card opens as the next step.
+- [ ] **Search** — still finds everything it did; a dashed name inside a result runs a search for it.
+- [ ] **As a player** — unresolved names are plain text, and cards have no Mentioned in.
+
+---
+
+## Locations: icons first
+
+### Wants your eyes in the browser
+
+- [ ] **Manage Campaigns → Locations** — a small globe/lock then (when the place has a map) a map
+      icon sit before each name, lined up down the list; nested places still indent their names.
+- [ ] **Click the globe/lock** — it toggles visibility; **click the map icon** — it opens the map,
+      not the card.
+
+---
+
 ## Editable DM notes
 
 ### Wants your eyes in the browser
 
-- [ ] **Edit a saved DM note** — Edit on its card opens it; change it, Save, and the card shows the
-      new text without a reload. `[[` suggestions work in the box.
-- [ ] **Edit a 👁 Visible note** — it must stay visible (and a 🙈 Hidden one stay hidden).
-- [ ] **Clear the text** — Save is disabled; Cancel or Escape leaves the note unchanged.
-- [ ] **As the player**, a shared note you edited shows the new text.
+- [-] **As the player**, a shared note you edited shows the new text. Yes, but I need to refresh the browser. Chaning sections doesn't refresh the note.
 
 ---
-
-## Entries naming hidden things are shown
-
-- [ ] As a player, a journal entry naming a hidden place and a hidden NPC is **shown**; both
-  names are plain text. Reveal one: it becomes a link. An entry tagged with a hidden location
-  shows no location tag to the player.
-- [ ] The public diary link shows every published entry (drafts still never), names as plain
-  text.
-
-## Links in DM Notes, NPCs and locations; Markdown on the Character tab
-
-- [ ] PC sheet → 📜 DM Notes: typing `[[` suggests places and NPCs; the saved note's names are
-  links (also in **Read more**) that open the card.
-- [ ] Share a note naming a **hidden** NPC and a revealed one, then read it as that player: the
-  hidden name is plain text, the revealed one a link. Reveal the NPC: it becomes a link.
-- [ ] Manage Campaign → NPCs → edit: description, public and private info all suggest on `[[`.
-  The NPC's card shows them as links; clicking one opens that card in its place (an NPC link
-  shows your private notes too). Same for a location's description.
-- [ ] PC sheet → Character: Story/Traits/Flaws/Goals show rendered Markdown; click to edit,
-  click away to see it rendered; Save keeps it. An empty box is a plain textarea. Print the
-  sheet: the four print rendered too.
 
 ## Tables in Markdown, and journal groups by name
 
@@ -147,24 +191,6 @@ against a scratch Postgres (34 checks).
 
 - [ ] **Open your published diary share link** — every published entry shows, including ones
       naming unrevealed things (plain text; the share page links nothing). Drafts never show.
-
----
-
-## Hidden-aware journal, cards, and import-into
-
-### Wants your eyes in the browser
-
-- [?] **Click the small folded-map icon** between a location's name and its type (DM only; the
-      globe further right is the visibility toggle) — it should open the Journey Map on the right
-      map, and NOT also open the card. It only shows for a place that is pinned on a map, linked
-      from a pin, or has a map scoped to it.
-- [?] **Search the Locations list** — the results now have the same map icon, card and buttons
-      as the tree (they used to be a misaligned row without them).
-- [?] **Then pick a different map** on that page — it must stay picked, not snap back to the
-      one in the URL.
-- [?] **A location with no map** should show no map icon at all.
-- [?] **As a player**, open a place in Campaign Links — a "Here" list should now appear (it was
-      always empty), naming only people you have met.
 
 ---
 

@@ -30,7 +30,7 @@ import { queryTerms } from '@/data/highlight';
 const ICONS = {
   journal: '📖', diary: '📔', 'player-diary': '📔', location: '📍',
   npc: '🧟', event: '📜', character: '🧝', 'dm-note': '📝', item: '🎴',
-  homebrew: '🧪', session: '🗓', backlog: '📌', evolution: '🌱', connection: '🔗',
+  homebrew: '🧪', session: '🗓', backlog: '📌', evolution: '🌱', connection: '🔗', lore: '📚',
 };
 
 /**
@@ -126,7 +126,7 @@ export default function SearchTab({ campaignId }) {
         </div>
 
         <p className="text-[0.65rem] text-text-muted italic">
-          Journal, both diaries, locations, NPCs, timeline, character sheets, your own notes,
+          Journal, both diaries, locations, NPCs, lore, timeline, character sheets, your own notes,
           session prep, the backlog, Evolution, Char Tree connections, and the items and homebrew
           in play. Accents are ignored,
           and every word has to appear somewhere.
@@ -142,6 +142,8 @@ export default function SearchTab({ campaignId }) {
             onOpen={(t) => setStack((st) => [...st, t])}
             onBack={() => setStack((st) => st.slice(0, -1))}
             onClose={() => setStack([])}
+            // An unresolved [[name]] in what you are reading: search for it.
+            onName={(name) => setQ(name)}
           />
         ) : (
         <div className="min-h-[8rem] flex flex-col gap-4">

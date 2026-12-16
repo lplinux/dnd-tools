@@ -276,6 +276,12 @@ shared timelines, each as a link that opens a read-only page — plus the **Peop
 met and the **Places** you know, each in up to four columns. Click a person or place to read what
 the table knows about them; a place lists the people known to be there.
 
+**Lore** lists the organizations, factions, gods and other things your DM has revealed, each
+with its kind; click one to read what the table knows.
+
+Click a section's heading to fold it away. Folded sections stay folded on that browser, for that
+account, in every campaign.
+
 Opening one needs you logged in **and** playing in that campaign, so a link that escapes the
 table shows a stranger nothing. Nothing appears here until it has actually been shared: an
 unshared map is not listed, and its name is never sent to the browser.
