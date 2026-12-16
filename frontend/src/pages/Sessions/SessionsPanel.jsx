@@ -31,6 +31,8 @@ import LinkingTextarea from '@/components/LinkingTextarea';
 import CrossLinkPopover from '@/components/CrossLinkPopover';
 import { useCrossLinks } from '@/hooks/useCrossLinks';
 import ItemCard from './ItemCard';
+import { LabelPicker } from './Labels';
+import { useLabels } from '@/hooks/useLabels';
 import { flashEntry, ancestorIds } from '@/utils/flashEntry';
 import BacklogPanel from './BacklogPanel';
 import { SECTIONS, STATES, nest, sectionTree } from './constants';
@@ -59,7 +61,7 @@ function sessionLabel(s) {
  */
 function Section({
   def, items, total, open, onToggle, links, onLinkClick, actions, isOpen, onToggleItem, onExpandAll,
-  locked, drag, onDragStart, onDragEnd, onMove, filtering, action = null,
+  locked, drag, onDragStart, onDragEnd, onMove, filtering, action = null, labels = [],
 }) {
   const nested = items.some((i) => (i.children ?? []).length);
   return (
@@ -124,6 +126,7 @@ function Section({
               actions={actions} locked={locked} readOnly={locked}
               isOpen={isOpen} onToggle={onToggleItem}
               drag={drag} onDragStart={onDragStart} onDragEnd={onDragEnd} onMove={onMove}
+              labels={labels}
             />
           ))}
           {/* The tail of the root list, so a card can be dropped last — and,
@@ -172,6 +175,9 @@ export default function SessionsPanel({
   const [itemForm, setItemForm] = useState(null); // { id?, section, parent_id?, title, body }
   const [metaForm, setMetaForm] = useState(null); // the session's own fields
   const { targets, index, targetFor } = useCrossLinks(campaignId);
+  // The same list the backlog below holds; a card keeps its labels when it
+  // crosses between the two.
+  const { labels } = useLabels(campaignId);
   const [popover, setPopover] = useState(null);
   // Sections are shut until asked for; a played session runs to a hundred
   // cards and four open sections is a page you cannot navigate.
@@ -196,8 +202,8 @@ export default function SessionsPanel({
   // Bumped when a card is sent to the backlog, so the backlog refetches.
   const [backlogKey, setBacklogKey] = useState(0);
 
-  const openLink = useCallback(({ kind, id }, e) => {
-    const hit = targetFor({ kind, id });
+  const openLink = useCallback(({ kind, id, name }, e) => {
+    const hit = targetFor({ kind, id, name });
     if (!hit) return;
     setPopover({ target: hit, at: { x: e.clientX, y: e.clientY } });
   }, [targetFor]);
@@ -492,9 +498,9 @@ export default function SessionsPanel({
   }
 
   const actions = {
-    addRoot: (section) => setItemForm({ section, title: '', body: '' }),
-    addChild: (parent) => setItemForm({ section: parent.section, parent_id: parent.id, title: '', body: '' }),
-    edit: (item) => setItemForm({ id: item.id, section: item.section, title: item.title ?? '', body: item.body ?? '' }),
+    addRoot: (section) => setItemForm({ section, title: '', body: '', labels: [] }),
+    addChild: (parent) => setItemForm({ section: parent.section, parent_id: parent.id, title: '', body: '', labels: [] }),
+    edit: (item) => setItemForm({ id: item.id, section: item.section, title: item.title ?? '', body: item.body ?? '', labels: item.labels ?? [] }),
     /*
      * Patches the rows the server says changed, rather than refetching the
      * session. Reloading replaced every card, which remounted the list and
@@ -867,6 +873,7 @@ export default function SessionsPanel({
                 onExpandAll={expandAll}
                 locked={locked}
                 filtering={filtering}
+                labels={labels}
                 action={def.id === 'outcome' && tree.length ? (
                   <button
                     type="button"
@@ -948,6 +955,7 @@ export default function SessionsPanel({
               actions={actions}
               isOpen={isOpen}
               onToggle={toggleItem}
+              labels={labels}
               onDragStart={() => {}}
               onDragEnd={() => {}}
               onMove={() => {}}
@@ -969,6 +977,10 @@ export default function SessionsPanel({
             <FormField label="Title">
               <input type="text" value={itemForm.title} maxLength={255} className={INPUT}
                 onChange={(e) => setItemForm((f) => ({ ...f, title: e.target.value }))} />
+            </FormField>
+            <FormField label="Labels">
+              <LabelPicker campaignId={campaignId} labels={labels} value={itemForm.labels}
+                onChange={(ids) => setItemForm((f) => ({ ...f, labels: ids }))} />
             </FormField>
             <FormField label="Notes">
               <LinkingTextarea

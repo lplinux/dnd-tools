@@ -144,8 +144,8 @@ export default function JournalPanel({
   const [popover, setPopover] = useState(null);   // { target, at } | null
 
   /** Turn a clicked link back into the thing it names. */
-  const openLink = useCallback(({ kind, id }, e) => {
-    const hit = targetFor({ kind, id });
+  const openLink = useCallback(({ kind, id, name }, e) => {
+    const hit = targetFor({ kind, id, name });
     if (!hit) return;
     setPopover({ target: hit, at: { x: e.clientX, y: e.clientY } });
   }, [targetFor]);

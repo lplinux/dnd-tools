@@ -27,11 +27,11 @@ import { highlightElement, splitOnMatches } from '@/data/highlight';
 const ICONS = {
   journal: '📖', diary: '📔', 'player-diary': '📔', location: '📍',
   npc: '🧟', event: '📜', character: '🧝', 'dm-note': '📝', item: '🎴',
-  homebrew: '🧪', session: '🗓', backlog: '📌', evolution: '🌱', connection: '🔗',
+  homebrew: '🧪', session: '🗓', backlog: '📌', evolution: '🌱', connection: '🔗', lore: '📚',
 };
 
 /** A cross-link's kind → the search result kind that shows it. */
-const LINK_TO_RESULT = { npc: 'npc', location: 'location', spell: 'homebrew', creature: 'homebrew' };
+const LINK_TO_RESULT = { npc: 'npc', location: 'location', lore: 'lore', spell: 'homebrew', creature: 'homebrew' };
 
 /** Plain text with the search terms marked, as React nodes. */
 export function Marked({ text, terms }) {
@@ -98,7 +98,7 @@ function withField(path, field) {
 }
 
 export default function SearchResultDetail({
-  campaignId, target, depth, links, terms, onOpen, onBack, onClose,
+  campaignId, target, depth, links, terms, onOpen, onBack, onClose, onName, onLink, backLabel = 'Back to results',
 }) {
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
@@ -121,7 +121,13 @@ export default function SearchResultDetail({
    * searchable kinds, so following one is the same operation as clicking a
    * result. Homebrew links name the entry's kind; search has one group for it.
    */
-  function followLink({ kind, id }) {
+  function followLink({ kind, id, name }, e) {
+    // An unresolved name (DM only) has no row to read; the caller decides
+    // what it opens — a search for it, or its card.
+    if (kind === 'name') { onName?.(name, e); return; }
+    // A caller that shows cards (a link's own card) opens the linked thing's
+    // card instead of reading it as a search result.
+    if (onLink) { onLink({ kind, id, name }, e); return; }
     onOpen({ kind: LINK_TO_RESULT[kind] ?? 'location', id });
   }
 
@@ -129,7 +135,7 @@ export default function SearchResultDetail({
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
         <Button variant="ghost" onClick={onBack}>
-          ← {depth > 1 ? 'Back' : 'Back to results'}
+          ← {depth > 1 ? 'Back' : backLabel}
         </Button>
         {depth > 1 && (
           <span className="text-[0.7rem] text-text-muted">

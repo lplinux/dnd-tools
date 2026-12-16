@@ -31,7 +31,7 @@ export function fold(v) {
 
 const KINDS = {
   location: 'location', loc: 'location', place: 'location', npc: 'npc',
-  spell: 'spell', creature: 'creature',
+  spell: 'spell', creature: 'creature', lore: 'lore',
 };
 
 /** The homebrew kinds a link can name. Mirrors the server's HOMEBREW_KINDS. */
@@ -77,8 +77,12 @@ export function parseToken(inner) {
  * no page to open, so `[[Thalia]]` renders as plain text like any other
  * unresolved name. Adding them here is all it would take if that changes.
  */
-export function buildIndex({ locations = [], npcs = [], homebrew = [] } = {}) {
+export function buildIndex({ locations = [], npcs = [], lore = [], homebrew = [], mentions = false } = {}) {
   const index = new Map();
+  // Whether this reader sees unresolved names as links to their mentions — the
+  // DM only (see the link-targets route). Carried on the index because the
+  // index is the one thing every renderer of prose is already handed.
+  if (mentions) index.mentions = true;
   const put = (kind, row) => {
     const key = fold(row?.name);
     if (!key) return;
@@ -91,12 +95,36 @@ export function buildIndex({ locations = [], npcs = [], homebrew = [] } = {}) {
   // own typed key, so `[[npc:Name]]` reaches the other one.
   for (const l of locations) put('location', l);
   for (const n of npcs) put('npc', n);
+  // Lore after people and places: an organization named like a town loses
+  // the bare `[[Name]]` to the town, and `[[lore:Name]]` reaches it.
+  for (const l of lore) put('lore', l);
   // Homebrew last, so a bare `[[Name]]` only reaches it when no place or
   // person has the name. The autocomplete always writes the typed form.
   for (const h of homebrew) {
     if (HOMEBREW_LINK_KINDS.includes(h?.kind)) put(h.kind, h);
   }
   return index;
+}
+
+/**
+ * A name as hex, for an HTML attribute — and back.
+ *
+ * An unresolved `[[Name]]` has no id to carry, only the name the author typed,
+ * and the renderer never puts author text in an attribute (renderMarkdown.js,
+ * note 2). Hex is `[0-9a-f]` and nothing else, so it cannot close a quote or
+ * open a tag whatever was typed.
+ */
+export function nameToHex(name) {
+  return Array.from(new TextEncoder().encode(String(name ?? '')))
+    .map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function hexToName(hex) {
+  const s = String(hex ?? '');
+  if (!/^(?:[0-9a-f]{2})*$/.test(s)) return '';
+  const bytes = new Uint8Array(s.length / 2);
+  for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(s.slice(i * 2, i * 2 + 2), 16);
+  return new TextDecoder().decode(bytes);
 }
 
 /** Resolve one parsed token against an index, or null. */

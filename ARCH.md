@@ -224,6 +224,14 @@ would drop out of some and leak into others. A card moves between the two **whol
 move** — `→ This session` and `→ Backlog` copy the subtree and delete the original in one
 transaction — so a used idea leaves the backlog. *What happened* cannot be sent there.
 
+**Card labels** (`campaign_labels`) belong to a group (a card holds one per group) or to none (a
+free tag, any number). Both card tables hold them as a `labels INTEGER[]` column, not a join table,
+so the subtree copy above carries them for free — to a session, back, and through *Generate next*.
+Nothing enforces those ids, so every write goes through `cleanLabels()` (this campaign's ids, one
+per group; a body without `labels` leaves them alone) and a deleted label is stripped from both
+tables by `stripLabels()`. Files carry labels by name. Routes: `GET/POST /labels`,
+`POST /labels/starter`, `PUT/DELETE /labels/:id`, `PATCH/DELETE /labels/group`.
+
 **A child's section is always its parent's.** Enforced on create, on import and on move — a
 card whose section disagreed with its parent's would appear in neither and be unreachable.
 Moving a card to another section therefore rewrites the whole subtree, in one bounded
@@ -471,6 +479,9 @@ When a waypoint is drawn on or snapped to an existing map pin, `locId` is set au
 | PATCH | `/api/campaigns/:id/locations/:lid/visibility` | dm | Toggle location visibility (cascades) |
 | GET/POST | `/api/campaigns/:id/npcs` | dm/admin | List / add NPCs |
 | DELETE | `/api/campaigns/:id/npcs/:npcId` | dm/admin | Delete an NPC |
+| GET | `/api/campaigns/:id/lore` | member | Lore entries (players: revealed only, no `private_info`) |
+| POST/PUT/DELETE | `/api/campaigns/:id/lore[/:loreId]` | dm/admin | Lore CRUD (`campaign_lore`, names unique per campaign, case-insensitive) |
+| PATCH | `/api/campaigns/:id/lore/:loreId/visibility` | dm/admin | Reveal / hide a lore entry |
 | GET | `/api/campaigns/:id/char-tree` | dm/admin | Cross-entity relationship graph |
 | POST/PATCH/DELETE | `/api/campaigns/:id/char-tree/connections[/:connId]` | dm/admin | Connection CRUD |
 | PATCH | `/api/campaigns/:id/char-tree/connections/:connId/visibility` | dm/admin | Toggle connection visibility |
@@ -650,7 +661,8 @@ no share table, so it has never been revocable. The gate is the only restriction
 
 | Method | Path | Role | Description |
 |---|---|---|---|
-| GET | `/api/campaigns/:campaignId/link-targets` | member | Locations and NPCs this viewer may resolve in a `[[Name]]` link |
+| GET | `/api/campaigns/:campaignId/link-targets` | member | Locations and NPCs this viewer may resolve in a `[[Name]]` link; `mentions: true` for the DM |
+| GET | `/api/campaigns/:campaignId/mentions?name=&kind=&id=` | DM (owner) | Where a `[[Name]]` is written, in Search's result shape |
 
 **Cross-links.** Prose in the diary and the Campaign Journal takes `[[Name]]`,
 `[[npc:Name]]` and `[[Name|display text]]`. The index is role-filtered in SQL — a player gets
@@ -660,6 +672,14 @@ otherwise ride along with every autocomplete fetch.
 
 An unresolved name renders as plain text rather than a broken link. That leaks nothing: the name
 is in the prose either way, so the only thing withheld is whether clicking does something.
+
+**Mentions (DM only).** For the campaign's DM, link-targets sends `mentions: true`, and the index
+carries it. An unresolved name then renders as a dashed link whose name travels **hex-encoded** in
+`data-xname` (still no author text in an attribute), and every card lists **Mentioned in** from
+`/mentions`. That route reads `campaignTextSources()` — the same sources Search reads, so the two
+cannot drift — and matches links with `lib/mentions.js`, which mirrors `data/crossLinks.js`'s token
+rules (a test runs both over the same tokens). A name is matched as written: a misspelling is its
+own name. Not for players: their unresolved name may be a hidden NPC.
 
 `renderMd(text, links)` honours the file's own safety contract rather than widening it. The
 **name never reaches an attribute** — `data-xlink` carries `kind:id`, a number this code

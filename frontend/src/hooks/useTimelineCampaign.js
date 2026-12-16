@@ -96,7 +96,7 @@ export function useTimelineCampaign() {
         relationships.forEach((r) => { relNames[`rel_${r.id}`] = r.name; });
       }),
       (async () => { const npcs = (await campaignsApi.listNpcs(cid).catch(() => [])) || []; npcs.forEach((n) => { npcNames[`npc_${n.id}`] = n.name; }); })(),
-      (async () => { const ps = (await campaignsApi.listPlayers(cid).catch(() => [])) || []; ps.forEach((p) => { cpNames[`cp_${p.id}`] = p.player_name; }); })(),
+      (async () => { const ps = (await campaignsApi.listPlayers(cid).catch(() => [])) || []; ps.forEach((p) => { cpNames[`cp_${p.id}`] = p.char_name || p.player_name; }); })(),
     ]);
     setCombinedRows(rows);
     setCombinedNames({ relNames, npcNames, cpNames });
@@ -110,21 +110,21 @@ export function useTimelineCampaign() {
     const self = (allPlayers || []).find((p) => String(p.id) === String(playerId));
     const { relationships: rels = [], cross_connections: cross = [] } =
       (await pcApi.listRelationships(playerId).catch(() => ({}))) || {};
-    const selfName = self ? self.player_name : (isDmTimeline ? (dmName || 'DM') : 'You');
+    const selfName = self ? (self.char_name || self.player_name) : (isDmTimeline ? (dmName || 'DM') : 'You');
 
     const actors = [{ id: `self_${playerId}`, name: selfName, color: PLAYER_PALETTE[0] }];
     rels.forEach((r, i) => actors.push({ id: `rel_${r.id}`, name: r.name, color: PLAYER_PALETTE[(i + 1) % PLAYER_PALETTE.length] }));
 
     if (isDmTimeline) {
       const regular = (allPlayers || []).filter((p) => !p.is_dm_player);
-      regular.forEach((p, i) => actors.push({ id: `cp_${p.id}`, name: `👤 ${p.player_name}`, color: PLAYER_PALETTE[(rels.length + i + 1) % PLAYER_PALETTE.length] }));
+      regular.forEach((p, i) => actors.push({ id: `cp_${p.id}`, name: `👤 ${p.char_name || p.player_name}`, color: PLAYER_PALETTE[(rels.length + i + 1) % PLAYER_PALETTE.length] }));
       const seen = new Set(rels.map((r) => r.id));
       const perPlayerRels = await Promise.all(regular.map((p) => pcApi.listRelationships(p.id).then((r) => (r && r.relationships) || []).catch(() => [])));
       let off = rels.length + regular.length + 1;
       perPlayerRels.forEach((prels, pi) => prels.forEach((r) => {
         if (seen.has(r.id)) return;
         seen.add(r.id);
-        actors.push({ id: `rel_${r.id}`, name: `🤝 ${r.name} (${regular[pi].player_name})`, color: PLAYER_PALETTE[off % PLAYER_PALETTE.length] });
+        actors.push({ id: `rel_${r.id}`, name: `🤝 ${r.name} (${regular[pi].char_name || regular[pi].player_name})`, color: PLAYER_PALETTE[off % PLAYER_PALETTE.length] });
         off += 1;
       }));
       const npcs = await campaignsApi.listNpcs(cid).catch(() => []);

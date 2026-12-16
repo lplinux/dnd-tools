@@ -434,7 +434,7 @@ describe('a played session is a record', () => {
   it('including the state chip, not just the buttons', () => {
     // readOnly alone left the chip live, which is most of the editing.
     expect(card).toMatch(/\{!stateless && \(locked/);
-    expect(card).toMatch(/draggable=\{!readOnly && !locked\}/);
+    expect(card).toMatch(/draggable=\{!readOnly && !locked && canDrag\}/);
   });
 
   it('and it says so, rather than just not responding', () => {

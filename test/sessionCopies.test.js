@@ -82,7 +82,7 @@ describe('otherCopies and sessionRanges', () => {
 describe('the search uses it', () => {
   const source = readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
   it('the list collapses, and the reading pane says where the others are', () => {
-    expect(source).toMatch(/group\('session', 'Session prep', collapseCopies\(cards\.rows\)/);
+    expect(source).toMatch(/src\('session', 'Session prep', collapseCopies\(cards\.rows\)/);
     expect(source).toMatch(/r\.also\.length \? `also in \$\{sessionRanges\(r\.also\)\}` : null/);
     expect(source).toMatch(/const also = otherCopies\(all\.rows, id\);/);
   });

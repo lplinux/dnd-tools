@@ -172,7 +172,7 @@ describe('finished backlog cards', () => {
   it('fold away by the top-level card, done and skipped alike — never deleted', () => {
     expect(backlog).toMatch(/const spentState = \(i\) => i\.state === 'done' \|\| i\.state === 'skipped'/);
     expect(backlog).toMatch(/const live = tree\.filter\(\(i\) => !spentState\(i\)\)/);
-    expect(backlog).toMatch(/✓ Done &amp; skipped \(\{spent\.length\}\)/);
+    expect(backlog).toMatch(/✓ Done &amp; skipped \(\{sorting \? `\$\{shownSpent\.length\} of \$\{spent\.length\}` : spent\.length\}\)/);
     expect(backlog).toMatch(/const \[showSpent, setShowSpent\] = useState\(false\)/);
   });
 

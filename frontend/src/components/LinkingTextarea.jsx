@@ -24,7 +24,7 @@ import { useRef, useState } from 'react';
 
 import { activeToken, insertLink, suggest } from '@/data/wikiLinkInput';
 
-const LINK_ICON = { npc: '🧟', character: '🧝', spell: '✨', creature: '🐉' };
+const LINK_ICON = { npc: '🧟', lore: '📚', character: '🧝', spell: '✨', creature: '🐉' };
 
 export default function LinkingTextarea({
   value, onChange, targets, className = '', ...rest

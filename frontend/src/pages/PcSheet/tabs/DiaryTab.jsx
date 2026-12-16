@@ -28,8 +28,8 @@ export default function DiaryTab({ campaignId, playerId, isDM, campaignName }) {
   const { targets, index, targetFor } = useCrossLinks(campaignId);
   const [popover, setPopover] = useState(null);
 
-  const openLink = useCallback(({ kind, id }, e) => {
-    const hit = targetFor({ kind, id });
+  const openLink = useCallback(({ kind, id, name }, e) => {
+    const hit = targetFor({ kind, id, name });
     if (!hit) return;
     setPopover({ target: hit, at: { x: e.clientX, y: e.clientY } });
   }, [targetFor]);

@@ -292,7 +292,7 @@ describe('in the campaign bundle', () => {
   });
 
   it('is restored after the players, so every ref resolves', () => {
-    expect(source).toMatch(/pendings = \[\], character_paths = \[\] \} = bundle;/);
+    expect(source).toMatch(/pendings = \[\], labels = \[\], character_paths = \[\] \} = bundle;/);
     expect(source).toMatch(/const pathsIn = await importPathList\(client, newId, character_paths, playerIdByRef\)/);
   });
 

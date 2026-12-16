@@ -56,11 +56,11 @@ describe('who may read it', () => {
     // to get wrong, and this once asserted there was no branch at all.
     // NPCs and places each forced one: a player gets the revealed ones, the
     // DM gets all of them so the tab shows what the table sees plus what is
-    // still hidden. Two is the ceiling; a third would be on something that
-    // is not visibility-gated.
+    // still hidden. Lore is the third, gated the same way. Three is the
+    // ceiling; a fourth would be on something that is not visibility-gated.
     expect(body).toMatch(/const isDM = await isCampaignDm\(/);
     const branches = body.match(/\$\{isDM \? [^}]*\}/g) ?? [];
-    expect(branches.length, 'a role branch on something ungated').toBe(2);
+    expect(branches.length, 'a role branch on something ungated').toBe(3);
     expect(body).toMatch(/n\.is_public = true/);
     expect(body).toMatch(/AND is_public = true/);
   });

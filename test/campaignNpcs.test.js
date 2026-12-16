@@ -246,7 +246,7 @@ describe('a campaign cannot hold two NPCs with the same name', () => {
 
 describe('the DM search reaches the new fields', () => {
   it('indexes the prose, not just the name', () => {
-    const grp = source.slice(source.indexOf("group('npc', 'NPCs'"));
+    const grp = source.slice(source.indexOf("src('npc', 'NPCs'"));
     expect(grp.slice(0, 400)).toMatch(/\['description', r\.description\]/);
     expect(grp.slice(0, 400)).toMatch(/\['private_info', r\.private_info\]/);
   });

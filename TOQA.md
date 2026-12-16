@@ -10,40 +10,16 @@ changes in particular want a real pass with a real campaign.
 
 Already confirmed by you in use: the **campaign and player export/import round-trip**, and the
 PC Sheet / Journey Map / Manage Campaign fix batch that went with it.
+
 ---
 
 ## Editable DM notes
 
 ### Wants your eyes in the browser
 
-- [ ] **Edit a saved DM note** — Edit on its card opens it; change it, Save, and the card shows the
-      new text without a reload. `[[` suggestions work in the box.
-- [ ] **Edit a 👁 Visible note** — it must stay visible (and a 🙈 Hidden one stay hidden).
-- [ ] **Clear the text** — Save is disabled; Cancel or Escape leaves the note unchanged.
-- [ ] **As the player**, a shared note you edited shows the new text.
+- [-] **As the player**, a shared note you edited shows the new text. Yes, but I need to refresh the browser. Chaning sections doesn't refresh the note.
 
 ---
-
-## Entries naming hidden things are shown
-
-- [ ] As a player, a journal entry naming a hidden place and a hidden NPC is **shown**; both
-  names are plain text. Reveal one: it becomes a link. An entry tagged with a hidden location
-  shows no location tag to the player.
-- [ ] The public diary link shows every published entry (drafts still never), names as plain
-  text.
-
-## Links in DM Notes, NPCs and locations; Markdown on the Character tab
-
-- [ ] PC sheet → 📜 DM Notes: typing `[[` suggests places and NPCs; the saved note's names are
-  links (also in **Read more**) that open the card.
-- [ ] Share a note naming a **hidden** NPC and a revealed one, then read it as that player: the
-  hidden name is plain text, the revealed one a link. Reveal the NPC: it becomes a link.
-- [ ] Manage Campaign → NPCs → edit: description, public and private info all suggest on `[[`.
-  The NPC's card shows them as links; clicking one opens that card in its place (an NPC link
-  shows your private notes too). Same for a location's description.
-- [ ] PC sheet → Character: Story/Traits/Flaws/Goals show rendered Markdown; click to edit,
-  click away to see it rendered; Save keeps it. An empty box is a plain textarea. Print the
-  sheet: the four print rendered too.
 
 ## Tables in Markdown, and journal groups by name
 
@@ -147,24 +123,6 @@ against a scratch Postgres (34 checks).
 
 - [ ] **Open your published diary share link** — every published entry shows, including ones
       naming unrevealed things (plain text; the share page links nothing). Drafts never show.
-
----
-
-## Hidden-aware journal, cards, and import-into
-
-### Wants your eyes in the browser
-
-- [?] **Click the small folded-map icon** between a location's name and its type (DM only; the
-      globe further right is the visibility toggle) — it should open the Journey Map on the right
-      map, and NOT also open the card. It only shows for a place that is pinned on a map, linked
-      from a pin, or has a map scoped to it.
-- [?] **Search the Locations list** — the results now have the same map icon, card and buttons
-      as the tree (they used to be a misaligned row without them).
-- [?] **Then pick a different map** on that page — it must stay picked, not snap back to the
-      one in the URL.
-- [?] **A location with no map** should show no map icon at all.
-- [?] **As a player**, open a place in Campaign Links — a "Here" list should now appear (it was
-      always empty), naming only people you have met.
 
 ---
 

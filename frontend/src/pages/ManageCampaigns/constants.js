@@ -39,6 +39,9 @@ export const TABS = [
   { id: 'players',   label: '👤 Players',   count: true  },
   { id: 'locations', label: '📍 Locations', count: true  },
   { id: 'npcs',      label: '🧟 NPCs',      count: true  },
+  // Organizations, factions, gods and the rest. Loads its own data, so no
+  // count, for the same reason as the tabs below.
+  { id: 'lore',      label: '📚 Lore',      count: false },
   { id: 'timelines', label: '📜 Timelines', count: true  },
   // `fullScreen`: offers ⛶ to lift the tab over the whole page. For the
   // two that are worked IN rather than glanced at — a graph you pan, a prep

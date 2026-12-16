@@ -27,7 +27,10 @@
  * that does not resolve emits no attribute at all.
  */
 
-import { parseToken, resolve } from '@/data/crossLinks';
+import { nameToHex, parseToken, resolve } from '@/data/crossLinks';
+
+/** The escaped text back to what was typed — for a name about to be hex-encoded. */
+const unescapeText = (s) => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
 
 /** `&` first — see note 1 above. */
 function escapeText(s) {
@@ -78,9 +81,13 @@ function renderCrossLinks(escaped, links) {
     if (!label) return whole;
     const hit = links ? resolve(token, links) : null;
     // The id is ours; the label is theirs and stays in element content.
-    return hit
-      ? `<a class="xlink" data-xlink="${hit.kind}:${hit.id}" role="button" tabindex="0">${label}</a>`
-      : `<span class="xlink-dead">${label}</span>`;
+    if (hit) return `<a class="xlink" data-xlink="${hit.kind}:${hit.id}" role="button" tabindex="0">${label}</a>`;
+    // Unresolved, for a reader who may see mentions (the DM): a dashed link to
+    // where else the name is written. The name travels as hex — see nameToHex.
+    if (links?.mentions) {
+      return `<a class="xlink xlink-unresolved" data-xname="${nameToHex(unescapeText(token.name))}" role="button" tabindex="0">${label}</a>`;
+    }
+    return `<span class="xlink-dead">${label}</span>`;
   });
 }
 

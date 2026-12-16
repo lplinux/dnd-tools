@@ -140,8 +140,8 @@ export default function EvolutionPanel({ campaignId, players, initialWho = undef
   );
   const current = who === undefined ? (roster[0]?.id ?? null) : who;
 
-  const openLink = useCallback(({ kind, id }, e) => {
-    const hit = targetFor({ kind, id });
+  const openLink = useCallback(({ kind, id, name }, e) => {
+    const hit = targetFor({ kind, id, name });
     if (!hit) return;
     setPopover({ target: hit, at: { x: e.clientX, y: e.clientY } });
   }, [targetFor]);

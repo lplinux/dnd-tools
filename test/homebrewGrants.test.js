@@ -74,7 +74,8 @@ describe('what a reader receives', () => {
 
 describe('search', () => {
   it('searches the homebrew this campaign uses, not the whole library', () => {
-    const search = between("app.get('/api/campaigns/:campaignId/search'", '\n});');
+    // The sources Search reads live in campaignTextSources (shared with Mentions).
+    const search = between('async function campaignTextSources(', '\n}\n');
     expect(search).toMatch(/FROM campaign_homebrew ch\s+JOIN homebrew_entries e ON e\.id = ch\.entry_id\s+WHERE ch\.campaign_id = \$1/);
   });
 
@@ -90,7 +91,7 @@ describe('the pages that open links', () => {
       'frontend/src/pages/Sessions/SessionsPanel.jsx', 'frontend/src/pages/Evolution/EvolutionPanel.jsx',
       'frontend/src/pages/Diary/index.jsx']) {
       const page = read(p);
-      expect(page, p).toMatch(/const hit = targetFor\(\{ kind, id \}\)/);
+      expect(page, p).toMatch(/const hit = targetFor\(\{ kind, id, name \}\)/);
       expect(page, p).not.toMatch(/kind === 'npc' \? targets\.npcs/);
     }
   });

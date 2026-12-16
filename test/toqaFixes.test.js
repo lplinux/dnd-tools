@@ -22,7 +22,7 @@ describe('the NPC card shows its relationships', () => {
   const card = read('frontend/src/components/CrossLinkPopover.jsx');
 
   it('is placed again once they have loaded, and never runs off the screen', () => {
-    expect(card).toMatch(/\}, \[target, at, rels, image\]\);/);
+    expect(card).toMatch(/\}, \[view, anchor, rels, image, mentions\]\);/);
     expect(card).toMatch(/max-h-\[calc\(100vh-1\.75rem\)\]/);
   });
 

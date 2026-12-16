@@ -35,6 +35,7 @@ import { CharTreeTab }         from './tabs/CharTreeTab';
 import JournalTab              from './tabs/JournalTab';
 import SearchTab               from './tabs/SearchTab';
 import EncounterTab            from './tabs/EncounterTab';
+import LoreTab from './tabs/LoreTab';
 import SurveysPanel            from '@/pages/Surveys/SurveysPanel';
 import ImportChoiceDialog      from './ImportChoiceDialog';
 
@@ -257,6 +258,8 @@ export default function ManageCampaigns() {
    *   ?tab=sessions&session=12   the Sessions tab, on that session
    *   ?tab=npcs&focus=7          the NPCs tab, that NPC filtered and open
    *   ?tab=locations&focus=4     likewise for a location
+   *   ?tab=lore&focus=2          likewise for a lore entry
+   *   ?tab=lore&edit=2           that lore entry's edit form (a card's "Edit in Lore")
    *   ?tab=evolution&who=3       Evolution, on that seat ('party' for the party)
    * Search lives on this page, so a bare /manage-campaigns changed nothing
    * and left the DM on Search.
@@ -365,6 +368,16 @@ export default function ManageCampaigns() {
             // in place. Without it the optional call in NpcsTab did nothing
             // and the ⚔ stayed grey until the next full reload.
             actions={{ addNpcs, editNpc, toggleNpcVisibility, deleteNpc, patchNpc, reloadNpcs }}
+          />
+        );
+      case 'lore':
+        return (
+          <LoreTab
+            key={currentId}
+            campaignId={currentId}
+            focusId={arrival.focus ? Number(arrival.focus) : null}
+            // A new object per arrival, so the same entry can be asked for twice.
+            editRequest={arrival.edit ? arrival : null}
           />
         );
       case 'timelines':
